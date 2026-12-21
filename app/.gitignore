@@ -1,0 +1,14 @@
+build/
+**/build/
+local.properties
+kad-release.jks
+*.jks
+*.keystore
+keystore.txt
+.gradle/
+.idea/
+*.iml
+captures/
+.cxx/
+*.log
+.DS_Store
