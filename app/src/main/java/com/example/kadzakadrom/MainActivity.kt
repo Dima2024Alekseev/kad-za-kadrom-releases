@@ -1,15 +1,23 @@
 package com.example.kadzakadrom
 
 import android.annotation.SuppressLint
+import android.content.Context
 import android.graphics.Color
 import android.os.Bundle
+import android.view.Gravity
 import android.view.ViewGroup
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
+import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
+import androidx.biometric.BiometricPrompt
+import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -21,6 +29,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
     private lateinit var prefsBridge: PrefsBridge
     private var lastInsets: WindowInsetsCompat? = null
+    private var lockOverlay: FrameLayout? = null
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -45,7 +54,79 @@ class MainActivity : AppCompatActivity() {
             )
             setBackgroundColor(Color.parseColor("#10110f"))
         }
-        setContentView(webView)
+
+        val prefs = getSharedPreferences("kad_za_kadrom", Context.MODE_PRIVATE)
+        val isBiometricEnabled = prefs.getString("biometric_enabled", "false") == "true"
+
+        if (isBiometricEnabled) {
+            val rootLayout = FrameLayout(this).apply {
+                layoutParams = ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+                addView(webView)
+            }
+
+            lockOverlay = FrameLayout(this).apply {
+                layoutParams = ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+                setBackgroundColor(Color.parseColor("#10110f"))
+                isClickable = true
+                isFocusable = true
+
+                val contentLayout = LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER
+                    layoutParams = FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.WRAP_CONTENT,
+                        FrameLayout.LayoutParams.WRAP_CONTENT,
+                        Gravity.CENTER
+                    )
+                    setPadding(48, 48, 48, 48)
+
+                    val titleView = TextView(context).apply {
+                        text = "Кадр за кадром"
+                        setTextColor(Color.WHITE)
+                        textSize = 22f
+                        gravity = Gravity.CENTER
+                    }
+
+                    val subView = TextView(context).apply {
+                        text = "Требуется биометрическая авторизация"
+                        setTextColor(Color.parseColor("#9ca3af"))
+                        textSize = 14f
+                        gravity = Gravity.CENTER
+                        setPadding(0, 12, 0, 32)
+                    }
+
+                    val btnUnlock = Button(context).apply {
+                        text = "Разблокировать"
+                        setBackgroundColor(Color.parseColor("#4f46e5"))
+                        setTextColor(Color.WHITE)
+                        setOnClickListener {
+                            promptBiometricUnlock(rootLayout)
+                        }
+                    }
+
+                    addView(titleView)
+                    addView(subView)
+                    addView(btnUnlock)
+                }
+                addView(contentLayout)
+            }
+
+            rootLayout.addView(lockOverlay)
+            setContentView(rootLayout)
+
+            // Запускаем биометрию сразу при старте
+            rootLayout.postDelayed({
+                promptBiometricUnlock(rootLayout)
+            }, 300)
+        } else {
+            setContentView(webView)
+        }
 
         // Получаем insets через Compat-слушатель (работает на API 24+)
         ViewCompat.setOnApplyWindowInsetsListener(webView) { _, insets ->
@@ -128,6 +209,40 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         })
+    }
+
+    private fun promptBiometricUnlock(rootLayout: ViewGroup) {
+        val executor = ContextCompat.getMainExecutor(this)
+        val biometricPrompt = BiometricPrompt(
+            this,
+            executor,
+            object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    super.onAuthenticationSucceeded(result)
+                    lockOverlay?.let {
+                        rootLayout.removeView(it)
+                        lockOverlay = null
+                    }
+                }
+
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    super.onAuthenticationError(errorCode, errString)
+                    // Если ошибка или отмена, экран блокировки остается активным
+                }
+
+                override fun onAuthenticationFailed() {
+                    super.onAuthenticationFailed()
+                }
+            }
+        )
+
+        val promptInfo = BiometricPrompt.PromptInfo.Builder()
+            .setTitle("Авторизация")
+            .setSubtitle("Подтвердите личность для входа в приложение")
+            .setNegativeButtonText("Отмена")
+            .build()
+
+        biometricPrompt.authenticate(promptInfo)
     }
 
     private fun applySafeAreaToWebView(insets: WindowInsetsCompat) {

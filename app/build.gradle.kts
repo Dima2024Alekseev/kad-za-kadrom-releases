@@ -18,8 +18,8 @@ android {
         applicationId = "com.example.kadzakadrom"
         minSdk = 24
         targetSdk = 34
-        versionCode = 8          // ← увеличивайте на 1 при каждом релизе (для GitHub Actions)
-        versionName = "1.7"      // ← отображается пользователю
+        versionCode = 9          // ← увеличивайте на 1 при каждом релизе (для GitHub Actions)
+        versionName = "1.8"      // ← отображается пользователю
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

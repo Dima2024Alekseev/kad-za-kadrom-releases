@@ -1214,20 +1214,6 @@ WatchlistStorage.load().then(items => {
         }
     });
 
-    if (window.NativePrefs && window.NativePrefs.get("biometric_enabled", "false") === "true") {
-        if (window.NativeBiometric && window.NativeBiometric.isBiometricAvailable()) {
-            setTimeout(() => {
-                window.NativeBiometric.authenticate("Авторизация", "Подтвердите личность для входа", "onStartupBiometricAuth");
-                window.onStartupBiometricAuth = function(res) {
-                    if (!res.success) {
-                        // Повторяем при неудаче или отмене
-                        setTimeout(() => window.NativeBiometric.authenticate("Авторизация", "Подтвердите личность для входа", "onStartupBiometricAuth"), 1000);
-                    }
-                };
-            }, 600);
-        }
-    }
-
     // Обработка системной кнопки «Назад» из Android (MainActivity.kt)
     window.__goBack = function () {
         if (updateDialog && updateDialog.open) { dismissUpdateDialog(); return "closed"; }
