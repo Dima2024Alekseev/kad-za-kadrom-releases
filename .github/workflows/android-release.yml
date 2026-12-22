@@ -70,6 +70,10 @@ jobs:
         if: steps.version.outputs.should_release == 'true'
         run: echo "${{ secrets.KAD_KEYSTORE_BASE64 }}" | base64 --decode > kad-release.jks
 
+      - name: Decode google-services.json
+        if: steps.version.outputs.should_release == 'true'
+        run: echo "${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}" | base64 --decode > app/google-services.json
+
       - name: Prepare gradlew
         if: steps.version.outputs.should_release == 'true'
         run: |

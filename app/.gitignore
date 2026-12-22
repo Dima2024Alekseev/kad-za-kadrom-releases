@@ -12,3 +12,4 @@ captures/
 .cxx/
 *.log
 .DS_Store
+google-services.json
