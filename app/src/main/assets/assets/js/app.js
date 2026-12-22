@@ -1274,6 +1274,21 @@ WatchlistStorage.load().then(items => {
         }
     });
 
+    // ===== Мониторинг сети (Offline Banner) =====
+    const offlineBanner = document.getElementById("offline-banner");
+    window.onNetworkStatusChanged = function (isOnline) {
+        if (offlineBanner) {
+            offlineBanner.hidden = isOnline;
+        }
+    };
+
+    if (window.NativeNetwork && typeof window.NativeNetwork.isOnline === "function") {
+        const online = window.NativeNetwork.isOnline();
+        if (offlineBanner) {
+            offlineBanner.hidden = online;
+        }
+    }
+
     // Обработка системной кнопки «Назад» из Android (MainActivity.kt)
     window.__goBack = function () {
         if (updateDialog && updateDialog.open) { dismissUpdateDialog(); return "closed"; }

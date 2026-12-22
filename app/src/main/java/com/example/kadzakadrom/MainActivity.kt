@@ -30,6 +30,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var prefsBridge: PrefsBridge
     private var lastInsets: WindowInsetsCompat? = null
     private var lockOverlay: FrameLayout? = null
+    private var networkBridge: NetworkBridge? = null
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -197,6 +198,10 @@ class MainActivity : AppCompatActivity() {
         // Мост для экспорта резервных копий
         webView.addJavascriptInterface(ExportBridge(this), "NativeExport")
 
+        // Мост для мониторинга сети
+        networkBridge = NetworkBridge(this, webView)
+        webView.addJavascriptInterface(networkBridge!!, "NativeNetwork")
+
         webView.loadUrl("https://appassets.androidplatform.net/assets/index.html")
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -284,6 +289,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        networkBridge?.unregister()
         webView.destroy()
         super.onDestroy()
     }
