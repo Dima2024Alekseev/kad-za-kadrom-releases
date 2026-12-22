@@ -125,3 +125,61 @@ jobs:
             git commit -m "chore: update version.json to ${VERSION_NAME} [skip ci]"
             git push origin main
           fi
+
+      - name: Send FCM Push Notification
+        if: steps.version.outputs.should_release == 'true'
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          pip install google-auth requests >/dev/null 2>&1
+          python3 - <<'EOF'
+          import json, os
+          import google.auth.transport.requests
+          from google.oauth2 import service_account
+          import requests
+
+          sa_json = os.environ.get("FIREBASE_SERVICE_ACCOUNT_JSON")
+          if sa_json:
+              try:
+                  sa_info = json.loads(sa_json)
+                  project_id = sa_info.get("project_id")
+                  
+                  credentials = service_account.Credentials.from_service_account_info(
+                      sa_info, scopes=["https://www.googleapis.com/auth/firebase.messaging"]
+                  )
+                  request = google.auth.transport.requests.Request()
+                  credentials.refresh(request)
+                  access_token = credentials.token
+
+                  version_name = os.environ["VERSION_NAME"]
+                  version_code = os.environ["VERSION_CODE"]
+                  repo = os.environ["GITHUB_REPOSITORY"]
+
+                  url = f"https://fcm.googleapis.com/v1/projects/{project_id}/messages:send"
+                  headers = {
+                      "Authorization": f"Bearer {access_token}",
+                      "Content-Type": "application/json",
+                  }
+                  payload = {
+                      "message": {
+                          "topic": "updates",
+                          "notification": {
+                              "title": f"Вышла новая версия {version_name}!",
+                              "body": "Доступно обновление приложения. Нажмите, чтобы обновить."
+                          },
+                          "data": {
+                              "versionCode": str(version_code),
+                              "versionName": version_name
+                          }
+                      }
+                  }
+                  response = requests.post(url, headers=headers, json=payload)
+                  print("FCM Response:", response.status_code, response.text)
+              except Exception as e:
+                  print("Error sending FCM notification:", e)
+          else:
+            print("FIREBASE_SERVICE_ACCOUNT_JSON secret not set, skipping push notification.")
+          EOF

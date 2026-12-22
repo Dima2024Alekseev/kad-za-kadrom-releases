@@ -26,6 +26,12 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1001)
+            }
+        }
+
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = Color.TRANSPARENT
         window.navigationBarColor = Color.TRANSPARENT
@@ -99,6 +105,10 @@ class MainActivity : AppCompatActivity() {
 
         // Мост для проверки обновлений и установки APK
         webView.addJavascriptInterface(UpdateBridge(this, webView), "AndroidUpdate")
+
+        // Мост для Push-уведомлений (FCM)
+        webView.addJavascriptInterface(PushBridge(this, webView), "NativePush")
+        com.google.firebase.messaging.FirebaseMessaging.getInstance().subscribeToTopic("updates")
 
         webView.loadUrl("https://appassets.androidplatform.net/assets/index.html")
 

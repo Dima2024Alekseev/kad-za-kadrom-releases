@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "891010480336",
+    "project_id": "kadzakadrom",
+    "storage_bucket": "kadzakadrom.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:891010480336:android:4d3ce44fab19d8a88146d5",
+        "android_client_info": {
+          "package_name": "com.example.kadzakadrom"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBa9Fch7Pr6XWZtoOGUOy-Y6YFfgtCdC9k"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
