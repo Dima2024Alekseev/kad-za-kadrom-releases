@@ -194,6 +194,9 @@ class MainActivity : AppCompatActivity() {
         // Мост для биометрической аутентификации
         webView.addJavascriptInterface(BiometricBridge(this, webView), "NativeBiometric")
 
+        // Мост для экспорта резервных копий
+        webView.addJavascriptInterface(ExportBridge(this), "NativeExport")
+
         webView.loadUrl("https://appassets.androidplatform.net/assets/index.html")
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {

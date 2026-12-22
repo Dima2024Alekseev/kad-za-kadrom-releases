@@ -1229,13 +1229,19 @@ WatchlistStorage.load().then(items => {
                 }
                 return copy;
             });
-            const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(cleanItems, null, 2));
-            const downloadAnchor = document.createElement("a");
-            downloadAnchor.setAttribute("href", dataStr);
-            downloadAnchor.setAttribute("download", `kad-za-kadrom-backup-${new Date().toISOString().slice(0, 10)}.json`);
-            document.body.appendChild(downloadAnchor);
-            downloadAnchor.click();
-            downloadAnchor.remove();
+            const jsonString = JSON.stringify(cleanItems, null, 2);
+
+            if (window.NativeExport) {
+                window.NativeExport.exportJson(jsonString);
+            } else {
+                const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(jsonString);
+                const downloadAnchor = document.createElement("a");
+                downloadAnchor.setAttribute("href", dataStr);
+                downloadAnchor.setAttribute("download", `kad-za-kadrom-backup-${new Date().toISOString().slice(0, 10)}.json`);
+                document.body.appendChild(downloadAnchor);
+                downloadAnchor.click();
+                downloadAnchor.remove();
+            }
         } catch (e) {
             alert("Не удалось создать резервную копию: " + e.message);
         }
