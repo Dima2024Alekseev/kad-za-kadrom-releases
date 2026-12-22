@@ -2364,3 +2364,216 @@ dialog[open]::backdrop {
         padding: 16px 18px 18px;
     }
 }
+
+/* ====== Бургер-меню (drawer) ====== */
+.app {
+    display: block;
+    min-height: 100vh;
+}
+
+.drawer-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    background: rgba(0, 0, 0, .62);
+    backdrop-filter: blur(3px);
+    opacity: 1;
+    transition: opacity .25s ease;
+}
+
+.drawer-backdrop[hidden] {
+    display: none;
+}
+
+.drawer {
+    position: fixed;
+    z-index: 31;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: min(300px, 84vw);
+    display: flex;
+    flex-direction: column;
+    padding: calc(20px + var(--safe-top)) 18px calc(20px + var(--safe-bottom));
+    border-right: 1px solid var(--line);
+    background: linear-gradient(180deg, #151713 0%, #121310 100%);
+    box-shadow: 18px 0 50px rgba(0, 0, 0, .45);
+    transform: translateX(-105%);
+    transition: transform .28s cubic-bezier(.2, .75, .25, 1);
+    overflow-y: auto;
+}
+
+.drawer.open {
+    transform: translateX(0);
+}
+
+.drawer-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--line);
+}
+
+.drawer-header .brand {
+    padding: 0;
+}
+
+.drawer .nav-label {
+    margin: 22px 4px 10px;
+}
+
+.drawer-nav {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.drawer-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 22px;
+}
+
+.drawer-main-action {
+    width: 100%;
+    justify-content: center;
+    min-height: 46px;
+}
+
+.drawer-update-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 44px;
+    padding: 11px 14px;
+    border: 1px solid rgba(216, 242, 120, .28);
+    border-radius: 10px;
+    background: rgba(216, 242, 120, .08);
+    color: var(--accent);
+    font-size: 12px;
+    font-weight: 650;
+    cursor: pointer;
+    transition: background .2s, border-color .2s, transform .2s;
+}
+
+.drawer-update-button:hover {
+    background: rgba(216, 242, 120, .16);
+    border-color: rgba(216, 242, 120, .5);
+}
+
+.drawer-update-button:active {
+    transform: scale(.97);
+}
+
+.drawer-update-button[hidden] {
+    display: none;
+}
+
+.drawer-update-button svg {
+    width: 16px;
+    height: 16px;
+}
+
+.drawer .sidebar-note {
+    margin-top: 28px;
+}
+
+/* ====== Верхняя панель ====== */
+.topbar-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+}
+
+.menu-toggle {
+    flex-shrink: 0;
+    width: 40px;
+    height: 40px;
+    display: grid;
+    place-items: center;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--surface);
+    color: var(--accent);
+    cursor: pointer;
+    transition: background .2s, border-color .2s, transform .2s;
+}
+
+.menu-toggle:hover {
+    border-color: rgba(216, 242, 120, .38);
+    background: var(--surface-soft);
+}
+
+.menu-toggle:active {
+    transform: scale(.96);
+}
+
+.menu-toggle svg {
+    width: 20px;
+    height: 20px;
+}
+
+/* Защита содержимого drawer от мобильных правил старого .sidebar */
+@media (max-width: 760px) {
+    .drawer .brand-caption,
+    .drawer .nav-label,
+    .drawer .sidebar-note,
+    .drawer .nav-item .nav-count {
+        display: block;
+    }
+
+    .drawer-nav {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        margin-top: 0;
+    }
+
+    .drawer .nav-item {
+        justify-content: flex-start;
+        min-height: 44px;
+        padding: 12px;
+    }
+
+    .drawer .nav-text {
+        flex: 1;
+        font-size: 13px;
+    }
+}
+
+/* Светлая тема */
+:root[data-theme="light"] .drawer {
+    background: linear-gradient(180deg, #fff 0%, #f0f2e9 100%);
+    box-shadow: 18px 0 50px rgba(28, 33, 22, .22);
+}
+
+:root[data-theme="light"] .drawer-backdrop {
+    background: rgba(30, 34, 24, .38);
+}
+
+:root[data-theme="light"] .menu-toggle {
+    border-color: rgba(36, 41, 28, .13);
+    background: #fff;
+    color: #667d2d;
+}
+
+:root[data-theme="light"] .menu-toggle:hover {
+    border-color: rgba(108, 132, 45, .35);
+    background: #edf2df;
+}
+
+:root[data-theme="light"] .drawer-update-button {
+    border-color: rgba(108, 132, 45, .28);
+    background: rgba(108, 132, 45, .08);
+    color: #4d6224;
+}
+
+:root[data-theme="light"] .drawer-update-button:hover {
+    background: rgba(108, 132, 45, .16);
+}
