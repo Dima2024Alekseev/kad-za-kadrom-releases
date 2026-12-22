@@ -54,6 +54,7 @@ class MainActivity : AppCompatActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
             setBackgroundColor(Color.parseColor("#10110f"))
+            setLayerType(android.view.View.LAYER_TYPE_HARDWARE, null)
         }
 
         val prefs = getSharedPreferences("kad_za_kadrom", Context.MODE_PRIVATE)
