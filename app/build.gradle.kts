@@ -19,7 +19,7 @@ android {
         minSdk = 24
         targetSdk = 34
         versionCode = 7          // ← увеличивайте на 1 при каждом релизе (для GitHub Actions)
-        versionName = "1.7"      // ← отображается пользователю
+        versionName = "1.6"      // ← отображается пользователю
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
