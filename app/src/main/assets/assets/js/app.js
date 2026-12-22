@@ -1214,6 +1214,60 @@ WatchlistStorage.load().then(items => {
         }
     });
 
+    // ===== Резервное копирование (Экспорт и Импорт) =====
+    const btnExportBackup = document.getElementById("btn-export-backup");
+    const btnImportBackup = document.getElementById("btn-import-backup");
+    const fileImportBackup = document.getElementById("file-import-backup");
+
+    btnExportBackup?.addEventListener("click", async () => {
+        try {
+            const items = await WatchlistStorage.load();
+            const cleanItems = items.map(item => {
+                const copy = { ...item };
+                if (typeof copy.image === "string" && copy.image.startsWith("blob:")) {
+                    copy.image = "";
+                }
+                return copy;
+            });
+            const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(cleanItems, null, 2));
+            const downloadAnchor = document.createElement("a");
+            downloadAnchor.setAttribute("href", dataStr);
+            downloadAnchor.setAttribute("download", `kad-za-kadrom-backup-${new Date().toISOString().slice(0, 10)}.json`);
+            document.body.appendChild(downloadAnchor);
+            downloadAnchor.click();
+            downloadAnchor.remove();
+        } catch (e) {
+            alert("Не удалось создать резервную копию: " + e.message);
+        }
+    });
+
+    btnImportBackup?.addEventListener("click", () => {
+        fileImportBackup?.click();
+    });
+
+    fileImportBackup?.addEventListener("change", async (event) => {
+        const file = event.target.files?.[0];
+        if (!file) return;
+        try {
+            const text = await file.text();
+            const importedItems = JSON.parse(text);
+            if (!Array.isArray(importedItems)) {
+                throw new Error("Неверный формат файла резервной копии");
+            }
+            if (confirm(`Импортировать ${importedItems.length} элементов? Текущая коллекция будет обновлена.`)) {
+                await WatchlistStorage.save(importedItems);
+                items = await WatchlistStorage.load();
+                render();
+                alert("Резервная копия успешно восстановлена!");
+                closeDrawer();
+            }
+        } catch (e) {
+            alert("Ошибка импорта: " + e.message);
+        } finally {
+            fileImportBackup.value = "";
+        }
+    });
+
     // Обработка системной кнопки «Назад» из Android (MainActivity.kt)
     window.__goBack = function () {
         if (updateDialog && updateDialog.open) { dismissUpdateDialog(); return "closed"; }

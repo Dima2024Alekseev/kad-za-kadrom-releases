@@ -90,6 +90,11 @@
             <span>Push-уведомления</span>
             <input type="checkbox" id="setting-push" style="width: 18px; height: 18px; cursor: pointer;" checked>
         </label>
+        <div style="display: flex; gap: 8px; margin-top: 4px;">
+            <button id="btn-export-backup" type="button" style="flex: 1; padding: 8px 12px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); border-radius: 8px; color: inherit; font-size: 13px; cursor: pointer;">Экспорт</button>
+            <button id="btn-import-backup" type="button" style="flex: 1; padding: 8px 12px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); border-radius: 8px; color: inherit; font-size: 13px; cursor: pointer;">Импорт</button>
+            <input type="file" id="file-import-backup" accept=".json" hidden>
+        </div>
     </div>
 
     <div class="drawer-actions">
