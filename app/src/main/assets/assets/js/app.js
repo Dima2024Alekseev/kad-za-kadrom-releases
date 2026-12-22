@@ -1167,6 +1167,67 @@ WatchlistStorage.load().then(items => {
         });
     })();
 
+    // ===== Настройки (Биометрия и Push-уведомления) =====
+    const settingBiometric = document.getElementById("setting-biometric");
+    const settingPush = document.getElementById("setting-push");
+
+    if (window.NativePrefs) {
+        const bioEnabled = window.NativePrefs.get("biometric_enabled", "false") === "true";
+        if (settingBiometric) settingBiometric.checked = bioEnabled;
+
+        const pushEnabled = window.NativePrefs.get("push_enabled", "true") === "true";
+        if (settingPush) settingPush.checked = pushEnabled;
+    }
+
+    settingBiometric?.addEventListener("change", () => {
+        if (!window.NativePrefs) return;
+        if (settingBiometric.checked) {
+            if (window.NativeBiometric && window.NativeBiometric.isBiometricAvailable()) {
+                window.NativeBiometric.authenticate("Подтверждение", "Включить биометрическую защиту", "onSettingBiometricAuth");
+                window.onSettingBiometricAuth = function(res) {
+                    if (res.success) {
+                        window.NativePrefs.set("biometric_enabled", "true");
+                    } else {
+                        settingBiometric.checked = false;
+                        alert("Не удалось подтвердить биометрию: " + (res.error || "отмена"));
+                    }
+                };
+            } else {
+                settingBiometric.checked = false;
+                alert("Биометрия недоступна на этом устройстве");
+            }
+        } else {
+            window.NativePrefs.set("biometric_enabled", "false");
+        }
+    });
+
+    settingPush?.addEventListener("change", () => {
+        if (!window.NativePrefs) return;
+        const enabled = settingPush.checked;
+        window.NativePrefs.set("push_enabled", enabled ? "true" : "false");
+        if (window.NativePush) {
+            if (enabled) {
+                window.NativePush.subscribeToTopic("updates");
+            } else {
+                window.NativePush.unsubscribeFromTopic("updates");
+            }
+        }
+    });
+
+    if (window.NativePrefs && window.NativePrefs.get("biometric_enabled", "false") === "true") {
+        if (window.NativeBiometric && window.NativeBiometric.isBiometricAvailable()) {
+            setTimeout(() => {
+                window.NativeBiometric.authenticate("Авторизация", "Подтвердите личность для входа", "onStartupBiometricAuth");
+                window.onStartupBiometricAuth = function(res) {
+                    if (!res.success) {
+                        // Повторяем при неудаче или отмене
+                        setTimeout(() => window.NativeBiometric.authenticate("Авторизация", "Подтвердите личность для входа", "onStartupBiometricAuth"), 1000);
+                    }
+                };
+            }, 600);
+        }
+    }
+
     // Обработка системной кнопки «Назад» из Android (MainActivity.kt)
     window.__goBack = function () {
         if (updateDialog && updateDialog.open) { dismissUpdateDialog(); return "closed"; }

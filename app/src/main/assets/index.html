@@ -80,6 +80,18 @@
         </button>
     </nav>
 
+    <div class="nav-label">Настройки</div>
+    <div class="drawer-settings" style="padding: 4px 16px 12px; display: flex; flex-direction: column; gap: 10px;">
+        <label style="display: flex; align-items: center; justify-content: space-between; cursor: pointer; color: inherit; font-size: 14px;">
+            <span>Биометрия при входе</span>
+            <input type="checkbox" id="setting-biometric" style="width: 18px; height: 18px; cursor: pointer;">
+        </label>
+        <label style="display: flex; align-items: center; justify-content: space-between; cursor: pointer; color: inherit; font-size: 14px;">
+            <span>Push-уведомления</span>
+            <input type="checkbox" id="setting-push" style="width: 18px; height: 18px; cursor: pointer;" checked>
+        </label>
+    </div>
+
     <div class="drawer-actions">
         <button class="add-button drawer-main-action" id="open-modal" type="button">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
