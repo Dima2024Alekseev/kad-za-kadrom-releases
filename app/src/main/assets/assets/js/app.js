@@ -965,6 +965,34 @@ WatchlistStorage.load().then(items => {
     const updateProgressText = document.getElementById("update-progress-text");
     const startUpdateButton = document.getElementById("start-update");
     let pendingApkUrl = "";
+    let currentUpdateInfo = null;
+    let updateCheckMode = "manual";
+    let postponedUpdateCode = 0;
+
+    try {
+        postponedUpdateCode = Number(localStorage.getItem("kad-za-kadrom-postponed-update") || 0);
+        if (!postponedUpdateCode && window.NativePrefs) {
+            postponedUpdateCode = Number(window.NativePrefs.get("postponedUpdate", "0") || 0);
+        }
+    } catch (error) {
+        console.error("Не удалось прочитать отложенную версию обновления.", error);
+    }
+
+    function savePostponedUpdate(versionCode) {
+        postponedUpdateCode = Number(versionCode) || 0;
+        try {
+            localStorage.setItem("kad-za-kadrom-postponed-update", String(postponedUpdateCode));
+        } catch (error) {
+            console.error("Не удалось сохранить отложенную версию обновления.", error);
+        }
+        try {
+            if (window.NativePrefs) {
+                window.NativePrefs.set("postponedUpdate", String(postponedUpdateCode));
+            }
+        } catch (error) {
+            console.error("Не удалось сохранить отложенную версию обновления в NativePrefs.", error);
+        }
+    }
 
     if (window.AndroidUpdate && updateButton) {
         updateButton.hidden = false;
@@ -978,17 +1006,36 @@ WatchlistStorage.load().then(items => {
         if (!updateDialog.open) updateDialog.showModal();
     }
 
+    function showUpdateDialogForResult(result) {
+        updateSubtitle.textContent = `Доступна версия ${result.versionName} (у вас ${result.currentVersionName})`;
+        updateChangelog.textContent = result.changelog || "Что нового — не указано.";
+        updateProgress.hidden = true;
+        startUpdateButton.hidden = false;
+        startUpdateButton.disabled = false;
+        startUpdateButton.textContent = "Обновить";
+        if (!updateDialog.open) updateDialog.showModal();
+    }
+
+    function dismissUpdateDialog() {
+        if (currentUpdateInfo) {
+            savePostponedUpdate(currentUpdateInfo.versionCode);
+        }
+        updateDialog.close();
+    }
+
     updateButton?.addEventListener("click", () => {
         if (!window.AndroidUpdate) return;
         closeDrawer();
+        updateCheckMode = "manual";
+        currentUpdateInfo = null;
         openUpdateDialog();
         window.AndroidUpdate.checkForUpdate(updateUrl);
     });
 
-    document.getElementById("close-update")?.addEventListener("click", () => updateDialog.close());
-    document.getElementById("cancel-update")?.addEventListener("click", () => updateDialog.close());
+    document.getElementById("close-update")?.addEventListener("click", dismissUpdateDialog);
+    document.getElementById("cancel-update")?.addEventListener("click", dismissUpdateDialog);
     updateDialog?.addEventListener("click", event => {
-        if (event.target === updateDialog) updateDialog.close();
+        if (event.target === updateDialog) dismissUpdateDialog();
     });
 
     startUpdateButton?.addEventListener("click", () => {
@@ -1003,21 +1050,31 @@ WatchlistStorage.load().then(items => {
 
     window.onUpdateChecked = function (result) {
         if (result.error) {
-            updateSubtitle.textContent = "Не удалось проверить обновления";
-            updateChangelog.textContent = result.error;
+            if (updateCheckMode === "manual") {
+                updateSubtitle.textContent = "Не удалось проверить обновления";
+                updateChangelog.textContent = result.error;
+            }
             return;
         }
+
         if (!result.updateAvailable) {
-            updateSubtitle.textContent = `У вас последняя версия (${result.currentVersionName || "—"})`;
-            updateChangelog.textContent = "Обновление не требуется.";
+            currentUpdateInfo = null;
+            if (updateCheckMode === "manual") {
+                updateSubtitle.textContent = `У вас последняя версия (${result.currentVersionName || "—"})`;
+                updateChangelog.textContent = "Обновление не требуется.";
+            }
             return;
         }
+
+        currentUpdateInfo = result;
+
+        if (updateCheckMode === "auto") {
+            if (Number(result.versionCode) <= postponedUpdateCode) return;
+            if (dialog.open || detailsDialog.open || updateDialog.open) return;
+        }
+
         pendingApkUrl = result.apkUrl;
-        updateSubtitle.textContent = `Доступна версия ${result.versionName} (у вас ${result.currentVersionName})`;
-        updateChangelog.textContent = result.changelog || "Что нового — не указано.";
-        startUpdateButton.hidden = false;
-        startUpdateButton.disabled = false;
-        startUpdateButton.textContent = "Обновить";
+        showUpdateDialogForResult(result);
     };
 
     window.onUpdateProgress = function (percent) {
@@ -1042,9 +1099,20 @@ WatchlistStorage.load().then(items => {
         updateProgress.hidden = true;
     };
 
+    function autoCheckForUpdate() {
+        if (!window.AndroidUpdate) return;
+        if (dialog.open || detailsDialog.open || updateDialog.open) return;
+        updateCheckMode = "auto";
+        currentUpdateInfo = null;
+        window.AndroidUpdate.checkForUpdate(updateUrl);
+    }
+
     render();
     refreshSavedSeriesSeasons();
     refreshSavedRussianTitles();
+
+    // Автопроверка обновления через 2 секунды после запуска
+    setTimeout(autoCheckForUpdate, 2000);
 
     // Infinite scroll
     const paginationSentinel = document.getElementById("pagination-sentinel");
@@ -1066,6 +1134,7 @@ WatchlistStorage.load().then(items => {
             window.setTimeout(() => preloader.remove(), 600);
         }, preloaderDelay);
     }
+
     // ===== Запрет выделения, копирования и контекстного меню =====
     (function disableSelectionAndCopy() {
         const isEditable = target =>
@@ -1100,7 +1169,7 @@ WatchlistStorage.load().then(items => {
 
     // Обработка системной кнопки «Назад» из Android (MainActivity.kt)
     window.__goBack = function () {
-        if (updateDialog && updateDialog.open) { updateDialog.close(); return "closed"; }
+        if (updateDialog && updateDialog.open) { dismissUpdateDialog(); return "closed"; }
         if (detailsDialog.open) { detailsDialog.close(); return "closed"; }
         if (dialog.open) { dialog.close(); return "closed"; }
         if (drawer && drawer.classList.contains("open")) { closeDrawer(); return "closed"; }
