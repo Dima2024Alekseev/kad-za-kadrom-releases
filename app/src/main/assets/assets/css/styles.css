@@ -2577,3 +2577,45 @@ dialog[open]::backdrop {
 :root[data-theme="light"] .drawer-update-button:hover {
     background: rgba(108, 132, 45, .16);
 }
+
+/* ====== Гарантированные отступы под статус-бар и вырезы ====== */
+main {
+    padding-top: calc(22px + var(--safe-top)) !important;
+    padding-bottom: calc(48px + var(--safe-bottom)) !important;
+    padding-left: calc(20px + var(--safe-left)) !important;
+    padding-right: calc(20px + var(--safe-right)) !important;
+}
+
+@media (max-width: 520px) {
+    main {
+        padding-left: calc(15px + var(--safe-left)) !important;
+        padding-right: calc(15px + var(--safe-right)) !important;
+    }
+}
+
+@media (max-width: 380px) {
+    main {
+        padding-top: calc(18px + var(--safe-top)) !important;
+        padding-bottom: calc(40px + var(--safe-bottom)) !important;
+        padding-left: calc(15px + var(--safe-left)) !important;
+        padding-right: calc(15px + var(--safe-right)) !important;
+    }
+}
+
+@media (min-width: 761px) {
+    main {
+        padding-top: calc(32px + var(--safe-top)) !important;
+        padding-bottom: calc(64px + var(--safe-bottom)) !important;
+        padding-left: calc(48px + var(--safe-left)) !important;
+        padding-right: calc(48px + var(--safe-right)) !important;
+    }
+}
+
+@media (max-width: 520px) {
+    .topbar-left {
+        gap: 8px;
+    }
+    .breadcrumbs {
+        font-size: 11px;
+    }
+}
