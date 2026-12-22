@@ -18,8 +18,8 @@ android {
         applicationId = "com.example.kadzakadrom"
         minSdk = 24
         targetSdk = 34
-        versionCode = 6          // ← увеличивайте на 1 при каждом релизе (для GitHub Actions)
-        versionName = "1.6"      // ← отображается пользователю
+        versionCode = 7          // ← увеличивайте на 1 при каждом релизе (для GitHub Actions)
+        versionName = "1.7"      // ← отображается пользователю
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -82,6 +82,7 @@ dependencies {
     // Firebase BoM & Messaging
     implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
     implementation("com.google.firebase:firebase-messaging")
+    implementation("androidx.biometric:biometric:1.1.0")
 
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.espresso.core)

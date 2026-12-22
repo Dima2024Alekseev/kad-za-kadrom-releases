@@ -110,6 +110,9 @@ class MainActivity : AppCompatActivity() {
         webView.addJavascriptInterface(PushBridge(this, webView), "NativePush")
         com.google.firebase.messaging.FirebaseMessaging.getInstance().subscribeToTopic("updates")
 
+        // Мост для биометрической аутентификации
+        webView.addJavascriptInterface(BiometricBridge(this, webView), "NativeBiometric")
+
         webView.loadUrl("https://appassets.androidplatform.net/assets/index.html")
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
