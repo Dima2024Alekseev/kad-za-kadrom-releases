@@ -2619,3 +2619,22 @@ main {
         font-size: 11px;
     }
 }
+
+/* ====== Запрет выделения и копирования ====== */
+html,
+body {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+/* Поля ввода должны оставаться рабочими */
+input,
+textarea,
+select,
+[contenteditable="true"] {
+    -webkit-user-select: text !important;
+    user-select: text !important;
+    -webkit-touch-callout: default !important;
+}

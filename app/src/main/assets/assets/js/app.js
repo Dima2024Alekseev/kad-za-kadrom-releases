@@ -1066,6 +1066,37 @@ WatchlistStorage.load().then(items => {
             window.setTimeout(() => preloader.remove(), 600);
         }, preloaderDelay);
     }
+    // ===== Запрет выделения, копирования и контекстного меню =====
+    (function disableSelectionAndCopy() {
+        const isEditable = target =>
+            target instanceof Element &&
+            target.closest("input, textarea, select, [contenteditable='true']");
+
+        document.addEventListener("contextmenu", event => {
+            if (isEditable(event.target)) return;
+            event.preventDefault();
+        });
+
+        document.addEventListener("selectstart", event => {
+            if (isEditable(event.target)) return;
+            event.preventDefault();
+        });
+
+        document.addEventListener("copy", event => {
+            if (isEditable(event.target)) return;
+            event.preventDefault();
+        });
+
+        document.addEventListener("cut", event => {
+            if (isEditable(event.target)) return;
+            event.preventDefault();
+        });
+
+        document.addEventListener("dragstart", event => {
+            if (isEditable(event.target)) return;
+            event.preventDefault();
+        });
+    })();
 
     // Обработка системной кнопки «Назад» из Android (MainActivity.kt)
     window.__goBack = function () {
