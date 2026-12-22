@@ -2666,12 +2666,6 @@ select,
     transform: translateZ(0);
 }
 
-.drawer {
-    background-color: #161715;
-    -webkit-transform: translateZ(0);
-    transform: translateZ(0);
-}
-
 .card {
     will-change: transform;
     transition: transform 0.2s cubic-bezier(0.2, 0.75, 0.25, 1);
