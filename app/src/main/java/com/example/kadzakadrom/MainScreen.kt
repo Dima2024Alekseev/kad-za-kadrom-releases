@@ -41,7 +41,9 @@ import java.net.URL
 @Composable
 fun MainScreen(
     viewModel: MainViewModel = viewModel(),
-    isOffline: Boolean = false
+    isOffline: Boolean = false,
+    themeMode: String = "system",
+    onThemeModeChange: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -150,6 +152,42 @@ fun MainScreen(
                         .fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
+                        Text(
+                            "Тема оформления",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            FilterChip(
+                                selected = themeMode == "system",
+                                onClick = { onThemeModeChange("system") },
+                                label = { Text("📱 Авто", fontSize = 12.sp) },
+                                modifier = Modifier.weight(1f)
+                            )
+                            FilterChip(
+                                selected = themeMode == "light",
+                                onClick = { onThemeModeChange("light") },
+                                label = { Text("☀️ Светлая", fontSize = 12.sp) },
+                                modifier = Modifier.weight(1f)
+                            )
+                            FilterChip(
+                                selected = themeMode == "dark",
+                                onClick = { onThemeModeChange("dark") },
+                                label = { Text("🌙 Тёмная", fontSize = 12.sp) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+
+                        HorizontalDivider(
+                            modifier = Modifier.padding(vertical = 8.dp),
+                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
+                        )
+
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -165,7 +203,10 @@ fun MainScreen(
                             )
                         }
 
-                        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+                        HorizontalDivider(
+                            modifier = Modifier.padding(vertical = 8.dp),
+                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
+                        )
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
