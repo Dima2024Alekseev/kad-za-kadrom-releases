@@ -1,0 +1,291 @@
+package com.example.kadzakadrom
+
+import android.content.Context
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
+import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.launch
+import java.io.File
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MainScreen(
+    viewModel: MainViewModel = viewModel(),
+    isOffline: Boolean = false
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+
+    val movies by viewModel.filteredMovies.collectAsState()
+    val activeStatus by viewModel.activeStatus.collectAsState()
+    val activeType by viewModel.activeType.collectAsState()
+    val searchQuery by viewModel.searchQuery.collectAsState()
+
+    var showAddDialog by remember { mutableStateOf(false) }
+    var editingMovie by remember { mutableStateOf<MovieEntity?>(null) }
+    var selectedMovieForDetails by remember { mutableStateOf<MovieEntity?>(null) }
+
+    val prefs = remember { context.getSharedPreferences("kad_za_kadrom", Context.MODE_PRIVATE) }
+    var biometricEnabled by remember { mutableStateOf(prefs.getString("biometric_enabled", "false") == "true") }
+    var pushEnabled by remember { mutableStateOf(prefs.getString("push_enabled", "true") == "true") }
+
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        uri?.let {
+            scope.launch {
+                try {
+                    val inputStream = context.contentResolver.openInputStream(it)
+                    val json = inputStream?.bufferedReader().use { reader -> reader?.readText() }
+                    if (json != null) {
+                        viewModel.importBackupJson(json)
+                    }
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                }
+            }
+        }
+    }
+
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        drawerContent = {
+            ModalDrawerSheet {
+                Spacer(modifier = Modifier.height(16.dp))
+                Text("Кадр за кадром", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 16.dp))
+                Text("твоя личная киноистория", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp))
+                Divider(modifier = Modifier.padding(vertical = 12.dp))
+
+                NavigationDrawerItem(
+                    label = { Text("Просмотренное") },
+                    selected = activeStatus == "watched",
+                    onClick = { viewModel.setStatus("watched"); scope.launch { drawerState.close() } },
+                    modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
+                )
+                NavigationDrawerItem(
+                    label = { Text("Хочу посмотреть") },
+                    selected = activeStatus == "want",
+                    onClick = { viewModel.setStatus("want"); scope.launch { drawerState.close() } },
+                    modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
+                )
+
+                Divider(modifier = Modifier.padding(vertical = 12.dp))
+                Text("Настройки", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 16.dp))
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Биометрия при входе")
+                    Switch(
+                        checked = biometricEnabled,
+                        onCheckedChange = { checked ->
+                            biometricEnabled = checked
+                            prefs.edit().putString("biometric_enabled", if (checked) "true" else "false").apply()
+                        }
+                    )
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Push-уведомления")
+                    Switch(
+                        checked = pushEnabled,
+                        onCheckedChange = { checked ->
+                            pushEnabled = checked
+                            prefs.edit().putString("push_enabled", if (checked) "true" else "false").apply()
+                            if (checked) {
+                                com.google.firebase.messaging.FirebaseMessaging.getInstance().subscribeToTopic("updates")
+                            } else {
+                                com.google.firebase.messaging.FirebaseMessaging.getInstance().unsubscribeFromTopic("updates")
+                            }
+                        }
+                    )
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = {
+                            scope.launch {
+                                val json = viewModel.exportBackupJson()
+                                val file = File(context.cacheDir, "backups").apply { mkdirs() }
+                                val backupFile = File(file, "kad-za-kadrom-backup.json")
+                                backupFile.writeText(json)
+                                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", backupFile)
+                                val intent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "application/json"
+                                    putExtra(Intent.EXTRA_STREAM, uri)
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                                context.startActivity(Intent.createChooser(intent, "Экспорт резервной копии"))
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Экспорт")
+                    }
+                    Button(
+                        onClick = { importLauncher.launch("application/json") },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Импорт")
+                    }
+                }
+            }
+        }
+    ) {
+        Scaffold(
+            topBar = {
+                Column {
+                    if (isOffline) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                "Нет подключения к интернету",
+                                color = MaterialTheme.colorScheme.onError,
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(8.dp),
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            )
+                        }
+                    }
+                    TopAppBar(
+                        title = { Text(if (activeStatus == "watched") "Просмотренное" else "Хочу посмотреть") },
+                        navigationIcon = {
+                            IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                                Icon(Icons.Default.Menu, contentDescription = "Меню")
+                            }
+                        }
+                    )
+                }
+            },
+            floatingActionButton = {
+                FloatingActionButton(onClick = { showAddDialog = true }) {
+                    Icon(Icons.Default.Add, contentDescription = "Добавить")
+                }
+            }
+        ) { paddingValues ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues)
+                    .padding(16.dp)
+            ) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { viewModel.setSearchQuery(it) },
+                    placeholder = { Text("Поиск...") },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = activeType == "all",
+                        onClick = { viewModel.setType("all") },
+                        label = { Text("Все") }
+                    )
+                    FilterChip(
+                        selected = activeType == "movie",
+                        onClick = { viewModel.setType("movie") },
+                        label = { Text("Фильмы") }
+                    )
+                    FilterChip(
+                        selected = activeType == "series",
+                        onClick = { viewModel.setType("series") },
+                        label = { Text("Сериалы") }
+                    )
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+
+                if (movies.isEmpty()) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("Коллекция пуста", style = MaterialTheme.typography.bodyLarge)
+                    }
+                } else {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(2),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        items(movies, key = { it.id }) { movie ->
+                            MovieCardItem(
+                                movie = movie,
+                                onClick = { selectedMovieForDetails = movie },
+                                onStatusChange = {},
+                                onDelete = { viewModel.deleteMovie(movie.id) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showAddDialog) {
+        AddEditMovieDialog(
+            onDismiss = { showAddDialog = false },
+            onSave = { viewModel.addOrUpdateMovie(it) }
+        )
+    }
+
+    editingMovie?.let { movie ->
+        AddEditMovieDialog(
+            initialMovie = movie,
+            onDismiss = { editingMovie = null },
+            onSave = { viewModel.addOrUpdateMovie(it) }
+        )
+    }
+
+    selectedMovieForDetails?.let { movie ->
+        MovieDetailsDialog(
+            movie = movie,
+            onDismiss = { selectedMovieForDetails = null },
+            onEdit = {
+                editingMovie = movie
+            },
+            onDelete = {
+                viewModel.deleteMovie(movie.id)
+            }
+        )
+    }
+}

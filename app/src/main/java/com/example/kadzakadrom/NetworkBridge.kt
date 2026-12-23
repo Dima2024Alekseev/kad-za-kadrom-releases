@@ -7,12 +7,10 @@ import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.os.Handler
 import android.os.Looper
-import android.webkit.JavascriptInterface
-import android.webkit.WebView
 
 class NetworkBridge(
-    private val context: Context,
-    private val webView: WebView
+    context: Context,
+    private val onStatusChanged: (Boolean) -> Unit
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val connectivityManager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
@@ -31,18 +29,18 @@ class NetworkBridge(
             networkCallback = object : ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: Network) {
                     super.onAvailable(network)
-                    notifyJs(true)
+                    notifyStatus(true)
                 }
 
                 override fun onLost(network: Network) {
                     super.onLost(network)
-                    notifyJs(false)
+                    notifyStatus(false)
                 }
 
                 override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
                     super.onCapabilitiesChanged(network, networkCapabilities)
                     val hasInternet = networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-                    notifyJs(hasInternet)
+                    notifyStatus(hasInternet)
                 }
             }
             connectivityManager.registerNetworkCallback(request, networkCallback!!)
@@ -51,18 +49,10 @@ class NetworkBridge(
         }
     }
 
-    private fun notifyJs(isOnline: Boolean) {
+    private fun notifyStatus(isOnline: Boolean) {
         mainHandler.post {
-            if (!webView.isAttachedToWindow) return@post
-            webView.evaluateJavascript("window.onNetworkStatusChanged && window.onNetworkStatusChanged($isOnline)", null)
+            onStatusChanged(isOnline)
         }
-    }
-
-    @JavascriptInterface
-    fun isOnline(): Boolean {
-        val network = connectivityManager.activeNetwork ?: return false
-        val capabilities = connectivityManager.getNetworkCapabilities(network) ?: return false
-        return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
     }
 
     fun unregister() {
