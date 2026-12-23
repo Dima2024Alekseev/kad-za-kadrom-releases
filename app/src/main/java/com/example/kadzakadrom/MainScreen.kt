@@ -207,7 +207,7 @@ fun MainScreen(
                     )
                     Column {
                         Text("Кадр за кадром", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                        Text("твоя личная киноистория", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("твой личный киноархив", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
 
