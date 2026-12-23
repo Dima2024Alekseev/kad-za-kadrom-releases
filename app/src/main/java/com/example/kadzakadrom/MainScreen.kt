@@ -1,13 +1,18 @@
 package com.example.kadzakadrom
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Menu
@@ -16,14 +21,21 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.URL
-import android.app.Activity
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -35,10 +47,23 @@ fun MainScreen(
     val scope = rememberCoroutineScope()
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
 
-    val movies by viewModel.filteredMovies.collectAsState()
+    val allMovies by viewModel.movies.collectAsState()
     val activeStatus by viewModel.activeStatus.collectAsState()
     val activeType by viewModel.activeType.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
+
+    val movies = remember(allMovies, activeStatus, activeType, searchQuery) {
+        val result = allMovies.filter { movie ->
+            val matchStatus = movie.status == activeStatus
+            val matchType = activeType == "all" || movie.type == activeType
+            val matchQuery = searchQuery.isBlank() ||
+                    movie.title.contains(searchQuery, ignoreCase = true) ||
+                    movie.genre.contains(searchQuery, ignoreCase = true)
+            matchStatus && matchType && matchQuery
+        }
+        android.util.Log.d("KAD_DEBUG", "Filter result: totalAll=${allMovies.size}, filtered=${result.size}, activeStatus='$activeStatus', activeType='$activeType', query='$searchQuery'")
+        result
+    }
 
     var showAddDialog by remember { mutableStateOf(false) }
     var editingMovie by remember { mutableStateOf<MovieEntity?>(null) }
@@ -76,11 +101,29 @@ fun MainScreen(
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
-            ModalDrawerSheet {
-                Spacer(modifier = Modifier.height(16.dp))
-                Text("Кадр за кадром", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 16.dp))
-                Text("твоя личная киноистория", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp))
-                Divider(modifier = Modifier.padding(vertical = 12.dp))
+            ModalDrawerSheet(
+                drawerContainerColor = MaterialTheme.colorScheme.surface
+            ) {
+                Spacer(modifier = Modifier.height(20.dp))
+                Row(
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.app_logo),
+                        contentDescription = "Логотип",
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(CircleShape)
+                    )
+                    Column {
+                        Text("Кадр за кадром", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Text("твоя личная киноистория", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+
+                HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
 
                 NavigationDrawerItem(
                     label = { Text("Просмотренное") },
@@ -95,61 +138,76 @@ fun MainScreen(
                     modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
                 )
 
-                Divider(modifier = Modifier.padding(vertical = 12.dp))
-                Text("Настройки", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 16.dp))
+                HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
+                Text("Настройки", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 20.dp))
+                Spacer(modifier = Modifier.height(8.dp))
 
-                Row(
+                Card(
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                     modifier = Modifier
+                        .padding(horizontal = 16.dp)
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Биометрия при входе")
-                    Switch(
-                        checked = biometricEnabled,
-                        onCheckedChange = { checked ->
-                            biometricEnabled = checked
-                            prefs.edit().putString("biometric_enabled", if (checked) "true" else "false").apply()
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Биометрия при входе", style = MaterialTheme.typography.bodyMedium)
+                            Switch(
+                                checked = biometricEnabled,
+                                onCheckedChange = { checked ->
+                                    biometricEnabled = checked
+                                    prefs.edit().putString("biometric_enabled", if (checked) "true" else "false").apply()
+                                }
+                            )
                         }
-                    )
+
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Push-уведомления", style = MaterialTheme.typography.bodyMedium)
+                            Switch(
+                                checked = pushEnabled,
+                                onCheckedChange = { checked ->
+                                    pushEnabled = checked
+                                    prefs.edit().putString("push_enabled", if (checked) "true" else "false").apply()
+                                    if (checked) {
+                                        com.google.firebase.messaging.FirebaseMessaging.getInstance().subscribeToTopic("updates")
+                                    } else {
+                                        com.google.firebase.messaging.FirebaseMessaging.getInstance().unsubscribeFromTopic("updates")
+                                    }
+                                }
+                            )
+                        }
+                    }
                 }
 
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Push-уведомления")
-                    Switch(
-                        checked = pushEnabled,
-                        onCheckedChange = { checked ->
-                            pushEnabled = checked
-                            prefs.edit().putString("push_enabled", if (checked) "true" else "false").apply()
-                            if (checked) {
-                                com.google.firebase.messaging.FirebaseMessaging.getInstance().subscribeToTopic("updates")
-                            } else {
-                                com.google.firebase.messaging.FirebaseMessaging.getInstance().unsubscribeFromTopic("updates")
-                            }
-                        }
-                    )
-                }
+                Spacer(modifier = Modifier.height(12.dp))
 
-                Button(
+                OutlinedButton(
                     onClick = {
                         scope.launch {
                             isCheckingUpdate = true
                             try {
-                                val url = URL("https://raw.githubusercontent.com/Dima2024Alekseev/kad-za-kadrom-releases/main/version.json")
-                                val connection = (url.openConnection() as java.net.HttpURLConnection).apply {
-                                    connectTimeout = 5000
-                                    readTimeout = 5000
+                                val json = withContext(Dispatchers.IO) {
+                                    val url = URL("https://raw.githubusercontent.com/Dima2024Alekseev/kad-za-kadrom-releases/main/version.json")
+                                    val connection = (url.openConnection() as java.net.HttpURLConnection).apply {
+                                        connectTimeout = 5000
+                                        readTimeout = 5000
+                                        setRequestProperty("User-Agent", "KadZaKadrom/2.5")
+                                    }
+                                    val text = connection.inputStream.bufferedReader().use { it.readText() }
+                                    connection.disconnect()
+                                    org.json.JSONObject(text)
                                 }
-                                val text = connection.inputStream.bufferedReader().use { it.readText() }
-                                connection.disconnect()
-                                val json = org.json.JSONObject(text)
+
                                 val serverCode = json.optLong("versionCode", 0L)
                                 val info = context.packageManager.getPackageInfo(context.packageName, 0)
                                 val currentCode = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
@@ -164,8 +222,8 @@ fun MainScreen(
                                     upToDateDialog = true
                                 }
                             } catch (e: Exception) {
-                                e.printStackTrace()
-                                android.widget.Toast.makeText(context, "Не удалось проверить обновления", android.widget.Toast.LENGTH_SHORT).show()
+                                android.util.Log.e("KAD_DEBUG", "Update check error", e)
+                                android.widget.Toast.makeText(context, "Не удалось проверить обновления: ${e.message}", android.widget.Toast.LENGTH_SHORT).show()
                             } finally {
                                 isCheckingUpdate = false
                             }
@@ -174,13 +232,13 @@ fun MainScreen(
                     enabled = !isCheckingUpdate,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .padding(horizontal = 16.dp)
                 ) {
                     if (isCheckingUpdate) {
-                        CircularProgressIndicator(modifier = Modifier.size(20.dp), color = MaterialTheme.colorScheme.onPrimary)
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), color = MaterialTheme.colorScheme.primary)
                         Spacer(modifier = Modifier.width(8.dp))
                     }
-                    Text(if (isCheckingUpdate) "Проверка..." else "Проверить обновления")
+                    Text(if (isCheckingUpdate) "Проверка..." else "🔄 Проверить обновления")
                 }
 
                 Row(
@@ -192,21 +250,26 @@ fun MainScreen(
                     Button(
                         onClick = {
                             scope.launch {
-                                val json = viewModel.exportBackupJson()
-                                if (json.isBlank() || json == "[]") {
-                                    android.widget.Toast.makeText(context, "Нет данных для экспорта", android.widget.Toast.LENGTH_SHORT).show()
-                                    return@launch
+                                try {
+                                    val json = viewModel.exportBackupJson()
+                                    if (json.isBlank() || json == "[]") {
+                                        android.widget.Toast.makeText(context, "Нет данных для экспорта", android.widget.Toast.LENGTH_SHORT).show()
+                                        return@launch
+                                    }
+                                    val file = File(context.cacheDir, "backups").apply { mkdirs() }
+                                    val backupFile = File(file, "kad-za-kadrom-backup.json")
+                                    backupFile.writeText(json)
+                                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", backupFile)
+                                    val intent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "application/json"
+                                        putExtra(Intent.EXTRA_STREAM, uri)
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                    context.startActivity(Intent.createChooser(intent, "Экспорт резервной копии"))
+                                } catch (e: Exception) {
+                                    e.printStackTrace()
+                                    android.widget.Toast.makeText(context, "Ошибка экспорта: ${e.message}", android.widget.Toast.LENGTH_SHORT).show()
                                 }
-                                val file = File(context.cacheDir, "backups").apply { mkdirs() }
-                                val backupFile = File(file, "kad-za-kadrom-backup.json")
-                                backupFile.writeText(json)
-                                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", backupFile)
-                                val intent = Intent(Intent.ACTION_SEND).apply {
-                                    type = "application/json"
-                                    putExtra(Intent.EXTRA_STREAM, uri)
-                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                }
-                                context.startActivity(Intent.createChooser(intent, "Экспорт резервной копии"))
                             }
                         },
                         modifier = Modifier.weight(1f)
@@ -236,12 +299,29 @@ fun MainScreen(
                                 color = MaterialTheme.colorScheme.onError,
                                 style = MaterialTheme.typography.bodyMedium,
                                 modifier = Modifier.padding(8.dp),
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                textAlign = TextAlign.Center
                             )
                         }
                     }
                     TopAppBar(
-                        title = { Text(if (activeStatus == "watched") "Просмотренное" else "Хочу посмотреть") },
+                        title = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Image(
+                                    painter = painterResource(id = R.drawable.app_logo),
+                                    contentDescription = "Логотип",
+                                    modifier = Modifier
+                                        .size(32.dp)
+                                        .clip(CircleShape)
+                                )
+                                Text(
+                                    if (activeStatus == "watched") "Просмотренное" else "Хочу посмотреть",
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        },
                         navigationIcon = {
                             IconButton(onClick = { scope.launch { drawerState.open() } }) {
                                 Icon(Icons.Default.Menu, contentDescription = "Меню")
@@ -251,8 +331,11 @@ fun MainScreen(
                 }
             },
             floatingActionButton = {
-                FloatingActionButton(onClick = { showAddDialog = true }) {
-                    Icon(Icons.Default.Add, contentDescription = "Добавить")
+                LargeFloatingActionButton(
+                    onClick = { showAddDialog = true },
+                    containerColor = MaterialTheme.colorScheme.primary
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = "Добавить", modifier = Modifier.size(28.dp))
                 }
             }
         ) { paddingValues ->
@@ -260,13 +343,14 @@ fun MainScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(paddingValues)
-                    .padding(16.dp)
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
             ) {
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { viewModel.setSearchQuery(it) },
-                    placeholder = { Text("Поиск...") },
+                    placeholder = { Text("Поиск фильмов и сериалов...") },
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    shape = RoundedCornerShape(24.dp),
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true
                 )
@@ -279,17 +363,20 @@ fun MainScreen(
                     FilterChip(
                         selected = activeType == "all",
                         onClick = { viewModel.setType("all") },
-                        label = { Text("Все") }
+                        label = { Text("🍿 Все") },
+                        shape = RoundedCornerShape(20.dp)
                     )
                     FilterChip(
                         selected = activeType == "movie",
                         onClick = { viewModel.setType("movie") },
-                        label = { Text("Фильмы") }
+                        label = { Text("🎬 Фильмы") },
+                        shape = RoundedCornerShape(20.dp)
                     )
                     FilterChip(
                         selected = activeType == "series",
                         onClick = { viewModel.setType("series") },
-                        label = { Text("Сериалы") }
+                        label = { Text("📺 Сериалы") },
+                        shape = RoundedCornerShape(20.dp)
                     )
                 }
                 Spacer(modifier = Modifier.height(12.dp))
@@ -299,7 +386,12 @@ fun MainScreen(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("Коллекция пуста", style = MaterialTheme.typography.bodyLarge)
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("🎬", fontSize = 48.sp)
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text("Коллекция пуста", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Text("Нажмите +, чтобы добавить первый фильм", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                 } else {
                     LazyVerticalGrid(
@@ -325,7 +417,13 @@ fun MainScreen(
     if (showAddDialog) {
         AddEditMovieDialog(
             onDismiss = { showAddDialog = false },
-            onSave = { viewModel.addOrUpdateMovie(it) }
+            onSave = { movie ->
+                viewModel.addOrUpdateMovie(movie)
+                viewModel.setStatus(movie.status)
+                viewModel.setType("all")
+                viewModel.setSearchQuery("")
+                android.widget.Toast.makeText(context, "Сохранено: ${movie.title}", android.widget.Toast.LENGTH_SHORT).show()
+            }
         )
     }
 
@@ -333,7 +431,13 @@ fun MainScreen(
         AddEditMovieDialog(
             initialMovie = movie,
             onDismiss = { editingMovie = null },
-            onSave = { viewModel.addOrUpdateMovie(it) }
+            onSave = { updated ->
+                viewModel.addOrUpdateMovie(updated)
+                viewModel.setStatus(updated.status)
+                viewModel.setType("all")
+                viewModel.setSearchQuery("")
+                android.widget.Toast.makeText(context, "Обновлено: ${updated.title}", android.widget.Toast.LENGTH_SHORT).show()
+            }
         )
     }
 

@@ -2,6 +2,7 @@ package com.example.kadzakadrom
 
 import android.content.Context
 import android.os.Bundle
+import androidx.activity.compose.setContent
 import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,9 +12,9 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
-import androidx.activity.compose.setContent
 
 class MainActivity : FragmentActivity() {
 
@@ -76,25 +77,65 @@ class MainActivity : FragmentActivity() {
                 }.also { networkBridge = it }
             }
 
-            val darkColors = darkColorScheme(
-                primary = androidx.compose.ui.graphics.Color(0xFF4F46E5),
-                onPrimary = androidx.compose.ui.graphics.Color.White,
-                background = androidx.compose.ui.graphics.Color(0xFF10110f),
-                onBackground = androidx.compose.ui.graphics.Color(0xFFf3f4f6),
-                surface = androidx.compose.ui.graphics.Color(0xFF161715),
-                onSurface = androidx.compose.ui.graphics.Color(0xFFf3f4f6),
-                surfaceVariant = androidx.compose.ui.graphics.Color(0xFF1f211d),
-                onSurfaceVariant = androidx.compose.ui.graphics.Color(0xFF9ca3af)
+            val prefs = remember { getSharedPreferences("kad_za_kadrom", Context.MODE_PRIVATE) }
+            var themeMode by remember { mutableStateOf(prefs.getString("theme_mode", "system") ?: "system") }
+
+            val systemInDark = isSystemInDarkTheme()
+            val useDarkTheme = when (themeMode) {
+                "dark" -> true
+                "light" -> false
+                else -> systemInDark
+            }
+
+            // Тёмная фирменная палитра (:root из styles.css)
+            val kadDarkColors = darkColorScheme(
+                primary = Color(0xFFD8F278),          // --accent
+                onPrimary = Color(0xFF10110F),
+                primaryContainer = Color(0xFF20231D), // --surface-soft
+                onPrimaryContainer = Color(0xFFD8F278),
+                secondary = Color(0xFFD8F278),
+                onSecondary = Color(0xFF10110F),
+                background = Color(0xFF10110F),       // --bg
+                onBackground = Color(0xFFF4F3ED),     // --text
+                surface = Color(0xFF171916),          // --surface
+                onSurface = Color(0xFFF4F3ED),
+                surfaceVariant = Color(0xFF20231D),   // --surface-soft
+                onSurfaceVariant = Color(0xFF999B8F), // --muted
+                outline = Color(0x26ECF1DC)
+            )
+
+            // Светлая палитра (из styles.css для светлой темы)
+            val kadLightColors = lightColorScheme(
+                primary = Color(0xFF4F5212),
+                onPrimary = Color.White,
+                primaryContainer = Color(0xFFE5ECC2),
+                onPrimaryContainer = Color(0xFF1A1D05),
+                secondary = Color(0xFF5F6220),
+                onSecondary = Color.White,
+                background = Color(0xFFF5F6F0),
+                onBackground = Color(0xFF10110F),
+                surface = Color(0xFFFFFFFF),
+                onSurface = Color(0xFF10110F),
+                surfaceVariant = Color(0xFFEBECE5),
+                onSurfaceVariant = Color(0xFF5F6055),
+                outline = Color(0x2610110F)
             )
 
             MaterialTheme(
-                colorScheme = darkColors
+                colorScheme = if (useDarkTheme) kadDarkColors else kadLightColors
             ) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    MainScreen(isOffline = isOffline)
+                    MainScreen(
+                        isOffline = isOffline,
+                        themeMode = themeMode,
+                        onThemeModeChange = { newMode ->
+                            themeMode = newMode
+                            prefs.edit().putString("theme_mode", newMode).apply()
+                        }
+                    )
                 }
             }
         }

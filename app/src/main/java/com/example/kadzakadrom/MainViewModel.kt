@@ -1,13 +1,11 @@
 package com.example.kadzakadrom
 
 import android.app.Application
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -18,41 +16,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val searchQuery = MutableStateFlow("")
 
     val movies: StateFlow<List<MovieEntity>> = repository.allMoviesFlow
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
-    val filteredMovies: StateFlow<List<MovieEntity>> = combine(
-        movies,
-        activeStatus,
-        activeType,
-        searchQuery
-    ) { allMovies, status, type, query ->
-        allMovies.filter { movie ->
-            val matchStatus = movie.status == status
-            val matchType = type == "all" || movie.type == type
-            val matchQuery = query.isBlank() || movie.title.contains(query, ignoreCase = true) || movie.genre.contains(query, ignoreCase = true)
-            matchStatus && matchType && matchQuery
-        }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     fun setStatus(status: String) {
+        Log.d("KAD_DEBUG", "MainViewModel.setStatus -> '$status'")
         activeStatus.value = status
     }
 
     fun setType(type: String) {
+        Log.d("KAD_DEBUG", "MainViewModel.setType -> '$type'")
         activeType.value = type
     }
 
     fun setSearchQuery(query: String) {
+        Log.d("KAD_DEBUG", "MainViewModel.setSearchQuery -> '$query'")
         searchQuery.value = query
     }
 
     fun addOrUpdateMovie(movie: MovieEntity) {
+        Log.d("KAD_DEBUG", "MainViewModel.addOrUpdateMovie -> title='${movie.title}', status='${movie.status}'")
         viewModelScope.launch {
             repository.saveMovie(movie)
         }
     }
 
     fun deleteMovie(id: String) {
+        Log.d("KAD_DEBUG", "MainViewModel.deleteMovie -> id='$id'")
         viewModelScope.launch {
             repository.deleteMovie(id)
         }
