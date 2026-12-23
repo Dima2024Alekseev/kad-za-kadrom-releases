@@ -43,6 +43,9 @@ fun MainScreen(
     var showAddDialog by remember { mutableStateOf(false) }
     var editingMovie by remember { mutableStateOf<MovieEntity?>(null) }
     var selectedMovieForDetails by remember { mutableStateOf<MovieEntity?>(null) }
+    var isCheckingUpdate by remember { mutableStateOf(false) }
+    var updateDialogInfo by remember { mutableStateOf<org.json.JSONObject?>(null) }
+    var upToDateDialog by remember { mutableStateOf(false) }
 
     val prefs = remember { context.getSharedPreferences("kad_za_kadrom", Context.MODE_PRIVATE) }
     var biometricEnabled by remember { mutableStateOf(prefs.getString("biometric_enabled", "false") == "true") }
@@ -54,11 +57,17 @@ fun MainScreen(
                 try {
                     val inputStream = context.contentResolver.openInputStream(it)
                     val json = inputStream?.bufferedReader().use { reader -> reader?.readText() }
-                    if (json != null) {
-                        viewModel.importBackupJson(json)
+                    if (!json.isNullOrBlank()) {
+                        val success = viewModel.importBackupJson(json)
+                        if (success) {
+                            android.widget.Toast.makeText(context, "Резервная копия успешно восстановлена!", android.widget.Toast.LENGTH_SHORT).show()
+                        } else {
+                            android.widget.Toast.makeText(context, "Ошибка импорта: неверный формат файла", android.widget.Toast.LENGTH_SHORT).show()
+                        }
                     }
                 } catch (e: Exception) {
                     e.printStackTrace()
+                    android.widget.Toast.makeText(context, "Ошибка импорта: " + e.message, android.widget.Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -131,6 +140,7 @@ fun MainScreen(
                 Button(
                     onClick = {
                         scope.launch {
+                            isCheckingUpdate = true
                             try {
                                 val url = URL("https://raw.githubusercontent.com/Dima2024Alekseev/kad-za-kadrom-releases/main/version.json")
                                 val connection = (url.openConnection() as java.net.HttpURLConnection).apply {
@@ -149,20 +159,28 @@ fun MainScreen(
                                     info.versionCode.toLong()
                                 }
                                 if (serverCode > currentCode) {
-                                    val apkUrl = json.optString("apkUrl", "")
-                                    val updateBridge = UpdateBridge(context as Activity, android.webkit.WebView(context))
-                                    updateBridge.downloadAndInstall(apkUrl)
+                                    updateDialogInfo = json
+                                } else {
+                                    upToDateDialog = true
                                 }
                             } catch (e: Exception) {
                                 e.printStackTrace()
+                                android.widget.Toast.makeText(context, "Не удалось проверить обновления", android.widget.Toast.LENGTH_SHORT).show()
+                            } finally {
+                                isCheckingUpdate = false
                             }
                         }
                     },
+                    enabled = !isCheckingUpdate,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 4.dp)
                 ) {
-                    Text("Проверить обновления")
+                    if (isCheckingUpdate) {
+                        CircularProgressIndicator(modifier = Modifier.size(20.dp), color = MaterialTheme.colorScheme.onPrimary)
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
+                    Text(if (isCheckingUpdate) "Проверка..." else "Проверить обновления")
                 }
 
                 Row(
@@ -175,6 +193,10 @@ fun MainScreen(
                         onClick = {
                             scope.launch {
                                 val json = viewModel.exportBackupJson()
+                                if (json.isBlank() || json == "[]") {
+                                    android.widget.Toast.makeText(context, "Нет данных для экспорта", android.widget.Toast.LENGTH_SHORT).show()
+                                    return@launch
+                                }
                                 val file = File(context.cacheDir, "backups").apply { mkdirs() }
                                 val backupFile = File(file, "kad-za-kadrom-backup.json")
                                 backupFile.writeText(json)
@@ -324,6 +346,44 @@ fun MainScreen(
             },
             onDelete = {
                 viewModel.deleteMovie(movie.id)
+            }
+        )
+    }
+
+    updateDialogInfo?.let { json ->
+        val versionName = json.optString("versionName", "")
+        val changelog = json.optString("changelog", "Доступно новое обновление.")
+        val apkUrl = json.optString("apkUrl", "")
+        AlertDialog(
+            onDismissRequest = { updateDialogInfo = null },
+            title = { Text("Доступно обновление v$versionName") },
+            text = { Text(changelog) },
+            confirmButton = {
+                Button(onClick = {
+                    updateDialogInfo = null
+                    val updateBridge = UpdateBridge(context as Activity, android.webkit.WebView(context))
+                    updateBridge.downloadAndInstall(apkUrl)
+                }) {
+                    Text("Скачать и обновить")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { updateDialogInfo = null }) {
+                    Text("Позже")
+                }
+            }
+        )
+    }
+
+    if (upToDateDialog) {
+        AlertDialog(
+            onDismissRequest = { upToDateDialog = false },
+            title = { Text("Обновления не требуются") },
+            text = { Text("У вас установлена самая последняя версия приложения.") },
+            confirmButton = {
+                Button(onClick = { upToDateDialog = false }) {
+                    Text("ОК")
+                }
             }
         )
     }

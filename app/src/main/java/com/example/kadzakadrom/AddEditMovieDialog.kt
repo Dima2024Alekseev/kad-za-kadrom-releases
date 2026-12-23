@@ -50,13 +50,14 @@ fun AddEditMovieDialog(
 
     var candidates by remember { mutableStateOf<List<CinemetaCandidate>>(emptyList()) }
     var isSearching by remember { mutableStateOf(false) }
+    var skipSearch by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var searchJob: Job? = null
 
     // Автопоиск через Cinemeta при вводе названия
     LaunchedEffect(title) {
-        if (initialMovie != null || title.length < 2) {
-            candidates = emptyList()
+        if (initialMovie != null || title.length < 2 || skipSearch) {
+            skipSearch = false
             return@LaunchedEffect
         }
         searchJob?.cancel()
@@ -106,6 +107,7 @@ fun AddEditMovieDialog(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable {
+                                        skipSearch = true
                                         title = candidate.title
                                         type = candidate.type
                                         year = candidate.year

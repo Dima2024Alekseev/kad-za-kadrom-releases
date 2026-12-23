@@ -76,8 +76,19 @@ class MainActivity : FragmentActivity() {
                 }.also { networkBridge = it }
             }
 
+            val darkColors = darkColorScheme(
+                primary = androidx.compose.ui.graphics.Color(0xFF4F46E5),
+                onPrimary = androidx.compose.ui.graphics.Color.White,
+                background = androidx.compose.ui.graphics.Color(0xFF10110f),
+                onBackground = androidx.compose.ui.graphics.Color(0xFFf3f4f6),
+                surface = androidx.compose.ui.graphics.Color(0xFF161715),
+                onSurface = androidx.compose.ui.graphics.Color(0xFFf3f4f6),
+                surfaceVariant = androidx.compose.ui.graphics.Color(0xFF1f211d),
+                onSurfaceVariant = androidx.compose.ui.graphics.Color(0xFF9ca3af)
+            )
+
             MaterialTheme(
-                colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()
+                colorScheme = darkColors
             ) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
