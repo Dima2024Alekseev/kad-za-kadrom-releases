@@ -22,6 +22,8 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.launch
 import java.io.File
+import java.net.URL
+import android.app.Activity
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -124,6 +126,43 @@ fun MainScreen(
                             }
                         }
                     )
+                }
+
+                Button(
+                    onClick = {
+                        scope.launch {
+                            try {
+                                val url = URL("https://raw.githubusercontent.com/Dima2024Alekseev/kad-za-kadrom-releases/main/version.json")
+                                val connection = (url.openConnection() as java.net.HttpURLConnection).apply {
+                                    connectTimeout = 5000
+                                    readTimeout = 5000
+                                }
+                                val text = connection.inputStream.bufferedReader().use { it.readText() }
+                                connection.disconnect()
+                                val json = org.json.JSONObject(text)
+                                val serverCode = json.optLong("versionCode", 0L)
+                                val info = context.packageManager.getPackageInfo(context.packageName, 0)
+                                val currentCode = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+                                    info.longVersionCode
+                                } else {
+                                    @Suppress("DEPRECATION")
+                                    info.versionCode.toLong()
+                                }
+                                if (serverCode > currentCode) {
+                                    val apkUrl = json.optString("apkUrl", "")
+                                    val updateBridge = UpdateBridge(context as Activity, android.webkit.WebView(context))
+                                    updateBridge.downloadAndInstall(apkUrl)
+                                }
+                            } catch (e: Exception) {
+                                e.printStackTrace()
+                            }
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                ) {
+                    Text("Проверить обновления")
                 }
 
                 Row(
