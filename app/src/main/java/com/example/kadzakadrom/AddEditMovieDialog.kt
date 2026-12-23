@@ -1,17 +1,38 @@
 package com.example.kadzakadrom
 
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
 import java.util.UUID
 
+data class CinemetaCandidate(
+    val id: String,
+    val title: String,
+    val type: String,
+    val year: String,
+    val poster: String,
+    val genre: String,
+    val rating: Float
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddEditMovieDialog(
     initialMovie: MovieEntity? = null,
@@ -27,26 +48,96 @@ fun AddEditMovieDialog(
     var genre by remember { mutableStateOf(initialMovie?.genre ?: "") }
     var imageUri by remember { mutableStateOf(initialMovie?.image ?: "") }
 
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
-        uri?.let { imageUri = it.toString() }
+    var candidates by remember { mutableStateOf<List<CinemetaCandidate>>(emptyList()) }
+    var isSearching by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    var searchJob: Job? = null
+
+    // Автопоиск через Cinemeta при вводе названия
+    LaunchedEffect(title) {
+        if (initialMovie != null || title.length < 2) {
+            candidates = emptyList()
+            return@LaunchedEffect
+        }
+        searchJob?.cancel()
+        searchJob = scope.launch {
+            delay(400) // Debounce
+            isSearching = true
+            try {
+                candidates = searchCinemeta(title)
+            } catch (e: Exception) {
+                candidates = emptyList()
+            } finally {
+                isSearching = false
+            }
+        }
     }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (initialMovie == null) "Добавить в коллекцию" else "Редактировать") },
+        title = { Text(if (initialMovie == null) "Добавить фильм / сериал" else "Редактировать") },
         text = {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(max = 500.dp)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
-                    label = { Text("Название") },
-                    modifier = Modifier.fillMaxWidth()
+                    label = { Text("Название (поиск в сети)") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
                 )
+
+                if (isSearching) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+
+                if (candidates.isNotEmpty()) {
+                    Text("Результаты поиска:", style = MaterialTheme.typography.bodySmall)
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        candidates.take(5).forEach { candidate ->
+                            Surface(
+                                shape = MaterialTheme.shapes.small,
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        title = candidate.title
+                                        type = candidate.type
+                                        year = candidate.year
+                                        genre = candidate.genre
+                                        imageUri = candidate.poster
+                                        rating = candidate.rating.toInt().toString()
+                                        candidates = emptyList()
+                                    }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    if (candidate.poster.isNotBlank()) {
+                                        AsyncImage(
+                                            model = candidate.poster,
+                                            contentDescription = null,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.size(40.dp, 60.dp)
+                                        )
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(candidate.title, style = MaterialTheme.typography.bodyMedium)
+                                        Text("${candidate.year} • ${candidate.genre}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -109,12 +200,6 @@ fun AddEditMovieDialog(
                     label = { Text("Комментарий / Заметка") },
                     modifier = Modifier.fillMaxWidth()
                 )
-                Button(
-                    onClick = { launcher.launch("image/*") },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(if (imageUri.isBlank()) "Выбрать постер" else "Постер выбран")
-                }
             }
         },
         confirmButton = {
@@ -147,4 +232,53 @@ fun AddEditMovieDialog(
             }
         }
     )
+}
+
+private suspend fun searchCinemeta(query: String): List<CinemetaCandidate> = withContext(Dispatchers.IO) {
+    val results = mutableListOf<CinemetaCandidate>()
+    val kinds = listOf("movie", "series")
+    for (kind in kinds) {
+        try {
+            val url = URL("https://v3-cinemeta.strem.io/catalog/$kind/top/search=${URLEncoder.encode(query, "UTF-8")}.json")
+            val connection = (url.openConnection() as HttpURLConnection).apply {
+                connectTimeout = 4000
+                readTimeout = 4000
+            }
+            val text = connection.inputStream.bufferedReader().use { it.readText() }
+            connection.disconnect()
+
+            val json = JSONObject(text)
+            val metas = json.optJSONArray("metas") ?: continue
+            for (i in 0 until metas.length()) {
+                val meta = metas.getJSONObject(i)
+                val id = meta.optString("id", "")
+                val name = meta.optString("name", "")
+                val year = meta.optString("year", "")
+                val poster = meta.optString("poster", "")
+                val genresArr = meta.optJSONArray("genre")
+                val genresList = mutableListOf<String>()
+                if (genresArr != null) {
+                    for (g in 0 until genresArr.length()) {
+                        genresList.add(genresArr.optString(g, ""))
+                    }
+                }
+                val rating = meta.optDouble("imdbRating", 0.0).toFloat()
+
+                results.add(
+                    CinemetaCandidate(
+                        id = id,
+                        title = name,
+                        type = kind,
+                        year = year,
+                        poster = poster,
+                        genre = genresList.joinToString(", "),
+                        rating = rating
+                    )
+                )
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+    results
 }
