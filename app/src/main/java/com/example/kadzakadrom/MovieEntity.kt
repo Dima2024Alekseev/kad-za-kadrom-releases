@@ -8,7 +8,7 @@ data class MovieEntity(
     val title: String,
     val type: String,
     val status: String,
-    val rating: Int,
+    val rating: Float,
     val comment: String,
     val image: String,
     val year: String,

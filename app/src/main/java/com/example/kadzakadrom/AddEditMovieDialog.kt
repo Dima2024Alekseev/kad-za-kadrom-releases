@@ -47,7 +47,7 @@ fun AddEditMovieDialog(
     var title by remember { mutableStateOf(initialMovie?.title ?: "") }
     var type by remember { mutableStateOf(initialMovie?.type ?: "movie") }
     var status by remember { mutableStateOf(initialMovie?.status ?: "watched") }
-    var rating by remember { mutableStateOf(initialMovie?.rating?.toString() ?: "0") }
+    var rating by remember { mutableStateOf(initialMovie?.rating?.let { if (it > 0f) String.format(java.util.Locale.US, "%.1f", it) else "" } ?: "") }
     var comment by remember { mutableStateOf(initialMovie?.comment ?: "") }
     var year by remember { mutableStateOf(initialMovie?.year ?: "") }
     var genre by remember { mutableStateOf(initialMovie?.genre ?: "") }
@@ -152,7 +152,7 @@ fun AddEditMovieDialog(
                                             year = details.year.ifBlank { candidate.year }
                                             genre = details.genre.ifBlank { candidate.genre }
                                             imageUri = details.poster.ifBlank { candidate.poster }
-                                            rating = if (details.rating > 0) details.rating.toInt().toString() else "0"
+                                            rating = if (details.rating > 0f) String.format(java.util.Locale.US, "%.1f", details.rating) else "0"
 
                                             // Переводим описание на русский
                                             val rawDescription = details.description
@@ -244,7 +244,7 @@ fun AddEditMovieDialog(
                             title = title,
                             type = type,
                             status = status,
-                            rating = rating.toIntOrNull() ?: 0,
+                            rating = rating.replace(',', '.').toFloatOrNull() ?: 0f,
                             comment = comment,
                             image = imageUri,
                             year = year,

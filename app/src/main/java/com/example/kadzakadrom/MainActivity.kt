@@ -9,10 +9,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 
@@ -79,6 +82,7 @@ class MainActivity : FragmentActivity() {
 
             val prefs = remember { getSharedPreferences("kad_za_kadrom", Context.MODE_PRIVATE) }
             var themeMode by remember { mutableStateOf(prefs.getString("theme_mode", "system") ?: "system") }
+            var dynamicColorEnabled by remember { mutableStateOf(prefs.getString("dynamic_color_enabled", "true") == "true") }
 
             val systemInDark = isSystemInDarkTheme()
             val useDarkTheme = when (themeMode) {
@@ -121,8 +125,18 @@ class MainActivity : FragmentActivity() {
                 outline = Color(0x2610110F)
             )
 
+            val context = LocalContext.current
+            val supportsDynamicColor = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
+            val colorScheme = when {
+                supportsDynamicColor && dynamicColorEnabled -> {
+                    if (useDarkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+                }
+                useDarkTheme -> kadDarkColors
+                else -> kadLightColors
+            }
+
             MaterialTheme(
-                colorScheme = if (useDarkTheme) kadDarkColors else kadLightColors
+                colorScheme = colorScheme
             ) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
@@ -134,6 +148,11 @@ class MainActivity : FragmentActivity() {
                         onThemeModeChange = { newMode ->
                             themeMode = newMode
                             prefs.edit().putString("theme_mode", newMode).apply()
+                        },
+                        dynamicColorEnabled = dynamicColorEnabled,
+                        onDynamicColorChange = { enabled ->
+                            dynamicColorEnabled = enabled
+                            prefs.edit().putString("dynamic_color_enabled", if (enabled) "true" else "false").apply()
                         }
                     )
                 }
