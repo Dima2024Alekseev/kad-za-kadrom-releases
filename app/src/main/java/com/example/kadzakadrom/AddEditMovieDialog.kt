@@ -111,6 +111,7 @@ fun AddEditMovieDialog(
         try {
             candidates = searchRepository.searchMovieOrSeries(title.trim(), type)
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             candidates = emptyList()
         } finally {
             isSearching = false
@@ -186,7 +187,7 @@ fun AddEditMovieDialog(
                         title = it
                         userIsTyping = true
                     },
-                    label = { Text("Название (поиск на Кинопоиске)") },
+                    label = { Text("Название (поиск...)") },
                     trailingIcon = {
                         IconButton(onClick = { launchVoiceInput("title", "Произнесите название...") }) {
                             Icon(
@@ -230,7 +231,7 @@ fun AddEditMovieDialog(
                                         scope.launch {
                                             isFetchingDetails = true
                                             try {
-                                                val details = searchRepository.fetchMovieDetails(candidate.id)
+                                                val details = searchRepository.fetchMovieDetails(candidate.id, candidate.type)
                                                 if (details != null) {
                                                     if (details.title.isNotBlank()) title = details.title
                                                     if (details.year.isNotBlank()) year = details.year

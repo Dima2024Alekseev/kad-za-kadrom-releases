@@ -11,6 +11,7 @@ import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import java.io.File
+import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
 class MovieSearchRepository(context: Context) {
@@ -52,8 +53,55 @@ class MovieSearchRepository(context: Context) {
             level = HttpLoggingInterceptor.Level.BASIC
         }
 
+        val bypassDns = object : okhttp3.Dns {
+            override fun lookup(hostname: String): List<java.net.InetAddress> {
+                val systemAddresses = try {
+                    okhttp3.Dns.SYSTEM.lookup(hostname)
+                } catch (e: Exception) {
+                    emptyList()
+                }
+
+                val validAddresses = systemAddresses.filter {
+                    !it.isLoopbackAddress && it.hostAddress != "127.0.0.1" && it.hostAddress != "0.0.0.0"
+                }
+
+                if (validAddresses.isNotEmpty()) {
+                    return validAddresses
+                }
+
+                Log.w("KAD_DEBUG", "System DNS returned loopback 127.0.0.1 for $hostname. Resolving via Cloudflare DoH (1.1.1.1)...")
+                return try {
+                    val url = java.net.URL("https://1.1.1.1/dns-query?name=$hostname&type=A")
+                    val conn = (url.openConnection() as javax.net.ssl.HttpsURLConnection).apply {
+                        connectTimeout = 4000
+                        readTimeout = 4000
+                        setRequestProperty("Accept", "application/dns-json")
+                        setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 10)")
+                    }
+                    val jsonText = conn.inputStream.bufferedReader().use { it.readText() }
+                    conn.disconnect()
+                    val json = org.json.JSONObject(jsonText)
+                    val answers = json.optJSONArray("Answer")
+                    val list = mutableListOf<java.net.InetAddress>()
+                    if (answers != null) {
+                        for (i in 0 until answers.length()) {
+                            val data = answers.getJSONObject(i).optString("data", "")
+                            if (data.isNotBlank() && data.matches(Regex("""\d+\.\d+\.\d+\.\d+"""))) {
+                                list.add(java.net.InetAddress.getByName(data))
+                            }
+                        }
+                    }
+                    if (list.isNotEmpty()) list else systemAddresses
+                } catch (e: Exception) {
+                    Log.e("KAD_DEBUG", "DNS bypass lookup error for $hostname", e)
+                    systemAddresses
+                }
+            }
+        }
+
         val okHttpClient = OkHttpClient.Builder()
             .cache(cache)
+            .dns(bypassDns)
             .addInterceptor(queryInterceptor)
             .addInterceptor(loggingInterceptor)
             .connectTimeout(15, TimeUnit.SECONDS)
@@ -162,19 +210,28 @@ class MovieSearchRepository(context: Context) {
             Log.d("KAD_DEBUG", "TMDB search final candidates count: ${result.size}")
             result
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             Log.e("KAD_DEBUG", "TMDB search error for '$trimmedQuery'", e)
             emptyList()
         }
     }
 
-    suspend fun fetchMovieDetails(filmId: String): CinemetaCandidate? = withContext(Dispatchers.IO) {
+    suspend fun fetchMovieDetails(filmId: String, type: String = "movie"): CinemetaCandidate? = withContext(Dispatchers.IO) {
         val id = filmId.toIntOrNull() ?: return@withContext null
-        Log.d("KAD_DEBUG", "TMDB fetchMovieDetails id='$id'")
+        Log.d("KAD_DEBUG", "TMDB fetchMovieDetails id='$id', type='$type'")
         try {
-            val details = try {
-                api.getMovieDetails(id, language = "ru-RU")
-            } catch (e: Exception) {
-                api.getTvDetails(id, language = "ru-RU")
+            val details = if (type == "series") {
+                try {
+                    api.getTvDetails(id, language = "ru-RU")
+                } catch (e: Exception) {
+                    api.getMovieDetails(id, language = "ru-RU")
+                }
+            } else {
+                try {
+                    api.getMovieDetails(id, language = "ru-RU")
+                } catch (e: Exception) {
+                    api.getTvDetails(id, language = "ru-RU")
+                }
             }
 
             val title = details.displayTitle
@@ -203,6 +260,17 @@ class MovieSearchRepository(context: Context) {
 
 fun getSafePosterUrl(url: String): String {
     if (url.isBlank()) return ""
-    if (url.startsWith("http://") || url.startsWith("https://") || url.startsWith("file://") || url.startsWith("content://")) return url
-    return "https://image.tmdb.org/t/p/w500$url"
+    if (url.contains("wsrv.nl") || url.startsWith("file://") || url.startsWith("content://")) return url
+
+    val targetUrl = if (!url.startsWith("http://") && !url.startsWith("https://")) {
+        "https://image.tmdb.org/t/p/w500$url"
+    } else {
+        url
+    }
+
+    return try {
+        "https://wsrv.nl/?url=${URLEncoder.encode(targetUrl, "UTF-8")}&output=webp"
+    } catch (e: Exception) {
+        targetUrl
+    }
 }
