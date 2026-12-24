@@ -80,12 +80,18 @@ jobs:
           sed -i 's/\r$//' gradlew
           chmod +x ./gradlew
 
+      - name: Create local.properties
+        if: steps.version.outputs.should_release == 'true'
+        run: |
+          echo "tmdb.apiKey=${{ secrets.TMDB_API_KEY }}" >> local.properties
+
       - name: Build Release APK
         if: steps.version.outputs.should_release == 'true'
         env:
           KAD_STORE_PASSWORD: ${{ secrets.KAD_STORE_PASSWORD }}
           KAD_KEY_PASSWORD: ${{ secrets.KAD_KEY_PASSWORD }}
           KAD_KEY_ALIAS: ${{ secrets.KAD_KEY_ALIAS }}
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
         run: ./gradlew assembleRelease --no-daemon
 
       - name: Create GitHub Release
