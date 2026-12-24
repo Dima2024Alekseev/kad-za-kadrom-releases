@@ -127,7 +127,7 @@ fun RandomizerDialog(
                                             )
                                         }
 
-                                        // Размытый темный фоновый постер для заполнения боковых пространств
+                                        // Размытый темный фоновый постер для заполнения боковых пространств...
                                         AsyncImage(
                                             model = safePoster,
                                             contentDescription = null,
