@@ -195,6 +195,46 @@ fun MainScreen(
     var updateDialogInfo by remember { mutableStateOf<org.json.JSONObject?>(null) }
     var upToDateDialog by remember { mutableStateOf(false) }
 
+    val checkForUpdate: suspend (Boolean) -> Unit = { isManual ->
+        try {
+            val json = withContext(Dispatchers.IO) {
+                val url = URL("https://raw.githubusercontent.com/Dima2024Alekseev/kad-za-kadrom-releases/main/version.json")
+                val connection = (url.openConnection() as java.net.HttpURLConnection).apply {
+                    connectTimeout = 5000
+                    readTimeout = 5000
+                    setRequestProperty("User-Agent", "KadZaKadrom/2.5")
+                }
+                val text = connection.inputStream.bufferedReader().use { it.readText() }
+                connection.disconnect()
+                org.json.JSONObject(text)
+            }
+
+            val serverCode = json.optLong("versionCode", 0L)
+            val info = context.packageManager.getPackageInfo(context.packageName, 0)
+            val currentCode = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+                info.longVersionCode
+            } else {
+                @Suppress("DEPRECATION")
+                info.versionCode.toLong()
+            }
+
+            if (serverCode > currentCode) {
+                updateDialogInfo = json
+            } else if (isManual) {
+                upToDateDialog = true
+            }
+        } catch (e: Exception) {
+            android.util.Log.e("KAD_DEBUG", "Update check error", e)
+            if (isManual) {
+                android.widget.Toast.makeText(context, "Не удалось проверить обновления: ${e.message}", android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        checkForUpdate(false)
+    }
+
     val prefs = remember { context.getSharedPreferences("kad_za_kadrom", Context.MODE_PRIVATE) }
     var biometricEnabled by remember { mutableStateOf(prefs.getString("biometric_enabled", "false") == "true") }
     var pushEnabled by remember { mutableStateOf(prefs.getString("push_enabled", "true") == "true") }
@@ -529,34 +569,7 @@ fun MainScreen(
                         scope.launch {
                             isCheckingUpdate = true
                             try {
-                                val json = withContext(Dispatchers.IO) {
-                                    val url = URL("https://raw.githubusercontent.com/Dima2024Alekseev/kad-za-kadrom-releases/main/version.json")
-                                    val connection = (url.openConnection() as java.net.HttpURLConnection).apply {
-                                        connectTimeout = 5000
-                                        readTimeout = 5000
-                                        setRequestProperty("User-Agent", "KadZaKadrom/2.5")
-                                    }
-                                    val text = connection.inputStream.bufferedReader().use { it.readText() }
-                                    connection.disconnect()
-                                    org.json.JSONObject(text)
-                                }
-
-                                val serverCode = json.optLong("versionCode", 0L)
-                                val info = context.packageManager.getPackageInfo(context.packageName, 0)
-                                val currentCode = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
-                                    info.longVersionCode
-                                } else {
-                                    @Suppress("DEPRECATION")
-                                    info.versionCode.toLong()
-                                }
-                                if (serverCode > currentCode) {
-                                    updateDialogInfo = json
-                                } else {
-                                    upToDateDialog = true
-                                }
-                            } catch (e: Exception) {
-                                android.util.Log.e("KAD_DEBUG", "Update check error", e)
-                                android.widget.Toast.makeText(context, "Не удалось проверить обновления: ${e.message}", android.widget.Toast.LENGTH_SHORT).show()
+                                checkForUpdate(true)
                             } finally {
                                 isCheckingUpdate = false
                             }
