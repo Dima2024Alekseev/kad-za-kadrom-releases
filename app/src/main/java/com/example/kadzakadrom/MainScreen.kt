@@ -3,11 +3,15 @@ package com.example.kadzakadrom
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -20,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -30,19 +35,24 @@ import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.RestoreFromTrash
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Sort
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.*
+import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -88,13 +98,34 @@ fun MainScreen(
     val activeType by viewModel.activeType.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
 
+    val gridState = rememberLazyGridState()
+
+    LaunchedEffect(activeStatus, activeType) {
+        gridState.scrollToItem(0)
+    }
+
     var selectedSort by remember { mutableStateOf(SortOption.DATE_DESC) }
     var showSortMenu by remember { mutableStateOf(false) }
 
-    val watchedCount = remember(allMovies) { allMovies.count { it.status == "watched" } }
-    val wantCount = remember(allMovies) { allMovies.count { it.status == "want" } }
+    var isSelectionMode by remember { mutableStateOf(false) }
+    var selectedMovieIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var showDeleteConfirmDialog by remember { mutableStateOf(false) }
+    var showEmptyTrashConfirmDialog by remember { mutableStateOf(false) }
 
-    val watchedMovies = remember(allMovies) { allMovies.filter { it.status == "watched" } }
+    var isDownloadingUpdate by remember { mutableStateOf(false) }
+    var updateDownloadProgress by remember { mutableStateOf(-1f) }
+    var updateDownloadStatusText by remember { mutableStateOf("") }
+
+    BackHandler(enabled = isSelectionMode) {
+        isSelectionMode = false
+        selectedMovieIds = emptySet()
+    }
+
+    val watchedCount = remember(allMovies) { allMovies.count { it.status == "watched" && !it.isTrash } }
+    val wantCount = remember(allMovies) { allMovies.count { it.status == "want" && !it.isTrash } }
+    val trashCount = remember(allMovies) { allMovies.count { it.isTrash } }
+
+    val watchedMovies = remember(allMovies) { allMovies.filter { it.status == "watched" && !it.isTrash } }
     val ratedMovies = remember(watchedMovies) { watchedMovies.filter { it.rating > 0f } }
 
     val averageRating = remember(ratedMovies) {
@@ -129,7 +160,11 @@ fun MainScreen(
     }
 
     val currentStatusMovies = remember(allMovies, activeStatus) {
-        allMovies.filter { it.status == activeStatus }
+        if (activeStatus == "trash") {
+            allMovies.filter { it.isTrash }
+        } else {
+            allMovies.filter { it.status == activeStatus && !it.isTrash }
+        }
     }
     val allCount = currentStatusMovies.size
     val moviesCount = remember(currentStatusMovies) { currentStatusMovies.count { it.type == "movie" } }
@@ -137,7 +172,7 @@ fun MainScreen(
 
     val movies = remember(allMovies, activeStatus, activeType, searchQuery, selectedSort) {
         val filtered = allMovies.filter { movie ->
-            val matchStatus = movie.status == activeStatus
+            val matchStatus = if (activeStatus == "trash") movie.isTrash else (!movie.isTrash && movie.status == activeStatus)
             val matchType = activeType == "all" || movie.type == activeType
             val matchQuery = searchQuery.isBlank() ||
                     movie.title.contains(searchQuery, ignoreCase = true) ||
@@ -314,13 +349,41 @@ fun MainScreen(
                 NavigationDrawerItem(
                     label = { Text("Просмотренное") },
                     selected = activeStatus == "watched",
-                    onClick = { viewModel.setStatus("watched"); scope.launch { drawerState.close() } },
+                    onClick = {
+                        if (activeStatus == "watched") {
+                            scope.launch { gridState.animateScrollToItem(0) }
+                        } else {
+                            viewModel.setStatus("watched")
+                        }
+                        scope.launch { drawerState.close() }
+                    },
                     modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
                 )
                 NavigationDrawerItem(
                     label = { Text("Хочу посмотреть") },
                     selected = activeStatus == "want",
-                    onClick = { viewModel.setStatus("want"); scope.launch { drawerState.close() } },
+                    onClick = {
+                        if (activeStatus == "want") {
+                            scope.launch { gridState.animateScrollToItem(0) }
+                        } else {
+                            viewModel.setStatus("want")
+                        }
+                        scope.launch { drawerState.close() }
+                    },
+                    modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
+                )
+                NavigationDrawerItem(
+                    label = { Text("Корзина ($trashCount)") },
+                    selected = activeStatus == "trash",
+                    icon = { Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    onClick = {
+                        if (activeStatus == "trash") {
+                            scope.launch { gridState.animateScrollToItem(0) }
+                        } else {
+                            viewModel.setStatus("trash")
+                        }
+                        scope.launch { drawerState.close() }
+                    },
                     modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
                 )
 
@@ -552,54 +615,174 @@ fun MainScreen(
         Scaffold(
             topBar = {
                 Column {
-                    if (isOffline) {
+                    AnimatedVisibility(
+                        visible = isOffline,
+                        enter = expandVertically() + fadeIn(),
+                        exit = shrinkVertically() + fadeOut()
+                    ) {
                         Surface(
-                            color = MaterialTheme.colorScheme.error,
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(
-                                "Нет подключения к интернету",
-                                color = MaterialTheme.colorScheme.onError,
-                                style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.padding(8.dp),
-                                textAlign = TextAlign.Center
-                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.WifiOff,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Нет интернет-соединения",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onErrorContainer
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = "Добавление фильмов и сериалов по сети недоступно. Проверьте ваше интернет-соединение.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.9f)
+                                    )
+                                }
+                            }
                         }
                     }
-                    TopAppBar(
-                        title = {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Image(
-                                    painter = painterResource(id = R.drawable.app_logo),
-                                    contentDescription = "Логотип",
-                                    modifier = Modifier
-                                        .size(32.dp)
-                                        .clip(CircleShape)
-                                )
+                    if (isSelectionMode) {
+                        TopAppBar(
+                            title = {
                                 Text(
-                                    "Кадр за кадром",
+                                    text = "Выбрано: ${selectedMovieIds.size}",
+                                    style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold
                                 )
+                            },
+                            navigationIcon = {
+                                IconButton(onClick = {
+                                    isSelectionMode = false
+                                    selectedMovieIds = emptySet()
+                                }) {
+                                    Icon(Icons.Default.Close, contentDescription = "Отмена")
+                                }
+                            },
+                            actions = {
+                                val currentIds = movies.map { it.id }.toSet()
+                                val allSelected = currentIds.isNotEmpty() && selectedMovieIds.containsAll(currentIds)
+
+                                TextButton(
+                                    onClick = {
+                                        selectedMovieIds = if (allSelected) {
+                                            emptySet()
+                                        } else {
+                                            currentIds
+                                        }
+                                    }
+                                ) {
+                                    Text(
+                                        text = if (allSelected) "Снять всё" else "Выбрать все",
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+
+                                if (activeStatus == "trash") {
+                                    IconButton(
+                                        onClick = {
+                                            if (selectedMovieIds.isNotEmpty()) {
+                                                val idsToRestore = selectedMovieIds.toList()
+                                                idsToRestore.forEach { id -> viewModel.restoreFromTrash(id) }
+                                                isSelectionMode = false
+                                                selectedMovieIds = emptySet()
+                                                android.widget.Toast.makeText(context, "Восстановлено: ${idsToRestore.size}", android.widget.Toast.LENGTH_SHORT).show()
+                                            }
+                                        },
+                                        enabled = selectedMovieIds.isNotEmpty()
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.RestoreFromTrash,
+                                            contentDescription = "Восстановить",
+                                            tint = if (selectedMovieIds.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+                                        )
+                                    }
+                                }
+
+                                IconButton(
+                                    onClick = {
+                                        if (selectedMovieIds.isNotEmpty()) {
+                                            showDeleteConfirmDialog = true
+                                        }
+                                    },
+                                    enabled = selectedMovieIds.isNotEmpty()
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Delete,
+                                        contentDescription = "Удалить выбранное",
+                                        tint = if (selectedMovieIds.isNotEmpty()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+                                    )
+                                }
+                            },
+                            colors = TopAppBarDefaults.topAppBarColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant
+                            )
+                        )
+                    } else {
+                        TopAppBar(
+                            title = {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Image(
+                                        painter = painterResource(id = R.drawable.app_logo),
+                                        contentDescription = "Логотип",
+                                        modifier = Modifier
+                                            .size(32.dp)
+                                            .clip(CircleShape)
+                                    )
+                                    Text(
+                                        "Кадр за кадром",
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            },
+                            navigationIcon = {
+                                IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                                    Icon(Icons.Default.Menu, contentDescription = "Меню")
+                                }
                             }
-                        },
-                        navigationIcon = {
-                            IconButton(onClick = { scope.launch { drawerState.open() } }) {
-                                Icon(Icons.Default.Menu, contentDescription = "Меню")
-                            }
-                        }
-                    )
+                        )
+                    }
                     TabRow(
                         selectedTabIndex = if (activeStatus == "watched") 0 else 1,
                         containerColor = MaterialTheme.colorScheme.surface,
                         contentColor = MaterialTheme.colorScheme.primary,
+                        indicator = { tabPositions ->
+                            if (activeStatus != "trash" && tabPositions.isNotEmpty()) {
+                                val index = if (activeStatus == "watched") 0 else 1
+                                TabRowDefaults.SecondaryIndicator(
+                                    modifier = Modifier.tabIndicatorOffset(tabPositions[index]),
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        },
                         divider = { HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)) }
                     ) {
                         Tab(
                             selected = activeStatus == "watched",
-                            onClick = { viewModel.setStatus("watched") },
+                            onClick = {
+                                if (activeStatus == "watched") {
+                                    scope.launch { gridState.animateScrollToItem(0) }
+                                } else {
+                                    viewModel.setStatus("watched")
+                                }
+                            },
                             text = {
                                 Text(
                                     "Просмотрено ($watchedCount)",
@@ -616,7 +799,13 @@ fun MainScreen(
                         )
                         Tab(
                             selected = activeStatus == "want",
-                            onClick = { viewModel.setStatus("want") },
+                            onClick = {
+                                if (activeStatus == "want") {
+                                    scope.launch { gridState.animateScrollToItem(0) }
+                                } else {
+                                    viewModel.setStatus("want")
+                                }
+                            },
                             text = {
                                 Text(
                                     "В планах ($wantCount)",
@@ -730,6 +919,40 @@ fun MainScreen(
 
                     Spacer(modifier = Modifier.height(10.dp))
 
+                    if (activeStatus == "trash" && movies.isNotEmpty()) {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+                                    Text(
+                                        "Корзина ($trashCount)",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                                TextButton(
+                                    onClick = { showEmptyTrashConfirmDialog = true }
+                                ) {
+                                    Text("Очистить корзину", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+
                     AnimatedContent(
                         targetState = movies.isEmpty(),
                         transitionSpec = { fadeIn() togetherWith fadeOut() },
@@ -773,6 +996,7 @@ fun MainScreen(
                             }
                         } else {
                             LazyVerticalGrid(
+                                state = gridState,
                                 columns = GridCells.Adaptive(minSize = 160.dp),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -780,9 +1004,40 @@ fun MainScreen(
                                 modifier = Modifier.fillMaxSize()
                             ) {
                                 items(movies, key = { it.id }) { movie ->
+                                    val isSelected = selectedMovieIds.contains(movie.id)
                                     MovieCardItem(
                                         movie = movie,
-                                        onClick = { selectedMovieForDetails = movie },
+                                        isSelectionMode = isSelectionMode,
+                                        isSelected = isSelected,
+                                        onClick = {
+                                            if (isSelectionMode) {
+                                                selectedMovieIds = if (isSelected) {
+                                                    selectedMovieIds - movie.id
+                                                } else {
+                                                    selectedMovieIds + movie.id
+                                                }
+                                                if (selectedMovieIds.isEmpty()) {
+                                                    isSelectionMode = false
+                                                }
+                                            } else {
+                                                selectedMovieForDetails = movie
+                                            }
+                                        },
+                                        onLongClick = {
+                                            if (!isSelectionMode) {
+                                                isSelectionMode = true
+                                                selectedMovieIds = setOf(movie.id)
+                                            } else {
+                                                selectedMovieIds = if (isSelected) {
+                                                    selectedMovieIds - movie.id
+                                                } else {
+                                                    selectedMovieIds + movie.id
+                                                }
+                                                if (selectedMovieIds.isEmpty()) {
+                                                    isSelectionMode = false
+                                                }
+                                            }
+                                        },
                                         onStatusChange = {
                                             val newStatus = if (movie.status == "watched") "want" else "watched"
                                             val updated = movie.copy(status = newStatus)
@@ -790,7 +1045,15 @@ fun MainScreen(
                                             val msg = if (newStatus == "watched") "Перенесено в «Просмотренное»!" else "Перенесено в «Хочу посмотреть»!"
                                             android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
                                         },
-                                        onDelete = { viewModel.deleteMovie(movie.id) }
+                                        onDelete = {
+                                            if (activeStatus == "trash") {
+                                                viewModel.permanentDeleteMovie(movie.id)
+                                                android.widget.Toast.makeText(context, "Удалено навсегда", android.widget.Toast.LENGTH_SHORT).show()
+                                            } else {
+                                                viewModel.moveToTrash(movie.id)
+                                                android.widget.Toast.makeText(context, "Перенесено в Корзину", android.widget.Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
                                     )
                                 }
                             }
@@ -859,6 +1122,9 @@ fun MainScreen(
 
     if (showAddDialog) {
         AddEditMovieDialog(
+            defaultStatus = activeStatus,
+            existingMovies = allMovies,
+            isOffline = isOffline,
             onDismiss = { showAddDialog = false },
             onSave = { movie ->
                 viewModel.addOrUpdateMovie(movie)
@@ -883,6 +1149,9 @@ fun MainScreen(
     editingMovie?.let { movie ->
         AddEditMovieDialog(
             initialMovie = movie,
+            defaultStatus = movie.status,
+            existingMovies = allMovies,
+            isOffline = isOffline,
             onDismiss = { editingMovie = null },
             onSave = { updated ->
                 viewModel.addOrUpdateMovie(updated)
@@ -902,7 +1171,88 @@ fun MainScreen(
                 editingMovie = movie
             },
             onDelete = {
-                viewModel.deleteMovie(movie.id)
+                if (movie.isTrash) {
+                    viewModel.permanentDeleteMovie(movie.id)
+                    android.widget.Toast.makeText(context, "Удалено навсегда", android.widget.Toast.LENGTH_SHORT).show()
+                } else {
+                    viewModel.moveToTrash(movie.id)
+                    android.widget.Toast.makeText(context, "Перенесено в Корзину", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            },
+            onRestore = {
+                viewModel.restoreFromTrash(movie.id)
+                android.widget.Toast.makeText(context, "Восстановлено из Корзины!", android.widget.Toast.LENGTH_SHORT).show()
+            }
+        )
+    }
+
+    if (showDeleteConfirmDialog) {
+        val count = selectedMovieIds.size
+        val isTrashTab = activeStatus == "trash"
+        val isAll = if (isTrashTab) count == movies.size else count == allMovies.size
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirmDialog = false },
+            title = { Text(if (isTrashTab) "Удалить навсегда?" else if (isAll) "Очистить коллекцию?" else "Переместить в Корзину?") },
+            text = {
+                Text(
+                    if (isTrashTab) "Вы действительно хотите безвозвратно удалить выбранные элементы ($count шт.)? Это действие нельзя отменить."
+                    else if (isAll) "Вы действительно хотите переместить всю коллекцию ($count шт.) в Корзину?"
+                    else "Вы действительно хотите переместить выбранные элементы ($count шт.) в Корзину?"
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showDeleteConfirmDialog = false
+                        val idsToDelete = selectedMovieIds.toList()
+                        scope.launch {
+                            idsToDelete.forEach { id ->
+                                if (isTrashTab) {
+                                    viewModel.permanentDeleteMovie(id)
+                                } else {
+                                    viewModel.moveToTrash(id)
+                                }
+                            }
+                            isSelectionMode = false
+                            selectedMovieIds = emptySet()
+                            val msg = if (isTrashTab) "Безвозвратно удалено: $count" else "Перенесено в Корзину: $count"
+                            android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) {
+                    Text(if (isTrashTab) "Удалить навсегда" else "В Корзину")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirmDialog = false }) {
+                    Text("Отмена")
+                }
+            }
+        )
+    }
+
+    if (showEmptyTrashConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { showEmptyTrashConfirmDialog = false },
+            title = { Text("Очистить корзину?") },
+            text = { Text("Вы действительно хотите окончательно удалить все элементы из Корзины ($trashCount шт.)? Это действие нельзя отменить.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showEmptyTrashConfirmDialog = false
+                        viewModel.emptyTrash()
+                        android.widget.Toast.makeText(context, "Корзина очищена!", android.widget.Toast.LENGTH_SHORT).show()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) {
+                    Text("Очистить")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEmptyTrashConfirmDialog = false }) {
+                    Text("Отмена")
+                }
             }
         )
     }
@@ -917,9 +1267,30 @@ fun MainScreen(
             text = { Text(changelog) },
             confirmButton = {
                 Button(onClick = {
+                    val updateUrl = apkUrl
                     updateDialogInfo = null
                     val updateBridge = UpdateBridge(context as Activity)
-                    updateBridge.downloadAndInstall(apkUrl)
+                    updateBridge.downloadAndInstall(
+                        apkUrl = updateUrl,
+                        onStart = {
+                            isDownloadingUpdate = true
+                            updateDownloadProgress = 0f
+                            updateDownloadStatusText = "Подготовка к скачиванию..."
+                        },
+                        onProgress = { fraction, downloadedMb, totalMb ->
+                            isDownloadingUpdate = true
+                            updateDownloadProgress = fraction
+                            updateDownloadStatusText = if (totalMb > 0) {
+                                val pct = (fraction * 100).toInt().coerceIn(0, 100)
+                                String.format(java.util.Locale.US, "Загрузка: %.1f MB / %.1f MB (%d%%)", downloadedMb, totalMb, pct)
+                            } else {
+                                String.format(java.util.Locale.US, "Загружено: %.1f MB", downloadedMb)
+                            }
+                        },
+                        onError = {
+                            isDownloadingUpdate = false
+                        }
+                    )
                 }) {
                     Text("Скачать и обновить")
                 }
@@ -929,6 +1300,57 @@ fun MainScreen(
                     Text("Позже")
                 }
             }
+        )
+    }
+
+    if (isDownloadingUpdate) {
+        AlertDialog(
+            onDismissRequest = { },
+            properties = androidx.compose.ui.window.DialogProperties(
+                dismissOnBackPress = false,
+                dismissOnClickOutside = false
+            ),
+            title = { Text("Скачивание обновления") },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    if (updateDownloadProgress >= 0f) {
+                        LinearProgressIndicator(
+                            progress = { updateDownloadProgress.coerceIn(0f, 1f) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(8.dp)
+                                .clip(RoundedCornerShape(4.dp)),
+                            color = MaterialTheme.colorScheme.primary,
+                            trackColor = MaterialTheme.colorScheme.surfaceVariant
+                        )
+                    } else {
+                        LinearProgressIndicator(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(8.dp)
+                                .clip(RoundedCornerShape(4.dp)),
+                            color = MaterialTheme.colorScheme.primary,
+                            trackColor = MaterialTheme.colorScheme.surfaceVariant
+                        )
+                    }
+
+                    Text(
+                        text = updateDownloadStatusText.ifBlank { "Скачивание файла установочного пакета..." },
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium
+                    )
+
+                    Text(
+                        text = "Пожалуйста, подождите. Установка начнется автоматически после завершения загрузки.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {}
         )
     }
 

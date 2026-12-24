@@ -5,6 +5,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -41,12 +43,15 @@ data class CinemetaCandidate(
 @Composable
 fun AddEditMovieDialog(
     initialMovie: MovieEntity? = null,
+    defaultStatus: String = "watched",
+    existingMovies: List<MovieEntity> = emptyList(),
+    isOffline: Boolean = false,
     onDismiss: () -> Unit,
     onSave: (MovieEntity) -> Unit
 ) {
     var title by remember { mutableStateOf(initialMovie?.title ?: "") }
     var type by remember { mutableStateOf(initialMovie?.type ?: "movie") }
-    var status by remember { mutableStateOf(initialMovie?.status ?: "watched") }
+    var status by remember { mutableStateOf(initialMovie?.status ?: defaultStatus) }
     var rating by remember { mutableStateOf(initialMovie?.rating?.let { if (it > 0f) String.format(java.util.Locale.US, "%.1f", it) else "" } ?: "") }
     var comment by remember { mutableStateOf(initialMovie?.comment ?: "") }
     var year by remember { mutableStateOf(initialMovie?.year ?: "") }
@@ -87,6 +92,32 @@ fun AddEditMovieDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                if (isOffline) {
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.WifiOff,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Нет подключения к интернету. Добавление и поиск по сети недоступны — введите данные вручную.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                        }
+                    }
+                }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -188,25 +219,6 @@ fun AddEditMovieDialog(
                     }
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Button(
-                        onClick = { status = "watched" },
-                        colors = ButtonDefaults.buttonColors(containerColor = if (status == "watched") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("Просмотрено")
-                    }
-                    Button(
-                        onClick = { status = "want" },
-                        colors = ButtonDefaults.buttonColors(containerColor = if (status == "want") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("Хочу")
-                    }
-                }
                 OutlinedTextField(
                     value = year,
                     onValueChange = { year = it },
@@ -237,11 +249,29 @@ fun AddEditMovieDialog(
             val context = androidx.compose.ui.platform.LocalContext.current
             Button(
                 onClick = {
-                    Log.d("KAD_DEBUG", "Confirm button clicked! Title='$title'")
-                    if (title.isNotBlank()) {
+                    val trimmedTitle = title.trim()
+                    Log.d("KAD_DEBUG", "Confirm button clicked! Title='$trimmedTitle'")
+                    if (trimmedTitle.isNotBlank()) {
+                        val targetId = initialMovie?.id
+                        val isDuplicate = existingMovies.any { existing ->
+                            existing.id != targetId &&
+                            existing.title.trim().equals(trimmedTitle, ignoreCase = true) &&
+                            existing.type == type
+                        }
+
+                        if (isDuplicate) {
+                            val kindText = if (type == "series") "Сериал" else "Фильм"
+                            android.widget.Toast.makeText(
+                                context,
+                                "$kindText «$trimmedTitle» уже добавлен в коллекцию",
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                            return@Button
+                        }
+
                         val movie = MovieEntity(
                             id = initialMovie?.id ?: UUID.randomUUID().toString(),
-                            title = title,
+                            title = trimmedTitle,
                             type = type,
                             status = status,
                             rating = rating.replace(',', '.').toFloatOrNull() ?: 0f,
@@ -256,7 +286,8 @@ fun AddEditMovieDialog(
                         onDismiss()
                     } else {
                         Log.d("KAD_DEBUG", "Title is blank! Cannot save.")
-                        android.widget.Toast.makeText(context, "Укажите название фильма", android.widget.Toast.LENGTH_SHORT).show()
+                        val kindText = if (type == "series") "сериала" else "фильма"
+                        android.widget.Toast.makeText(context, "Укажите название $kindText", android.widget.Toast.LENGTH_SHORT).show()
                     }
                 }
             ) {

@@ -109,16 +109,33 @@ fun RandomizerDialog(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(180.dp)
+                                        .height(240.dp)
+                                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                                        .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)),
+                                    contentAlignment = Alignment.Center
                                 ) {
                                     if (targetMovie.image.isNotBlank()) {
+                                        // Размытый темный фоновый постер для заполнения боковых пространств
+                                        AsyncImage(
+                                            model = targetMovie.image,
+                                            contentDescription = null,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .background(Color.Black.copy(alpha = 0.7f))
+                                        )
+
+                                        // Постер без обрезки (ContentScale.Fit)
                                         AsyncImage(
                                             model = targetMovie.image,
                                             contentDescription = targetMovie.title,
-                                            contentScale = ContentScale.Crop,
+                                            contentScale = ContentScale.Fit,
                                             modifier = Modifier
                                                 .fillMaxSize()
-                                                .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
+                                                .padding(vertical = 8.dp, horizontal = 12.dp)
                                         )
                                     } else {
                                         Box(
@@ -137,14 +154,16 @@ fun RandomizerDialog(
                                         }
                                     }
 
+                                    // Градиентное затемнение
                                     Box(
                                         modifier = Modifier
                                             .fillMaxSize()
                                             .background(
                                                 Brush.verticalGradient(
                                                     colors = listOf(
+                                                        Color.Black.copy(alpha = 0.4f),
                                                         Color.Transparent,
-                                                        Color.Black.copy(alpha = 0.75f)
+                                                        Color.Black.copy(alpha = 0.4f)
                                                     )
                                                 )
                                             )
@@ -178,25 +197,24 @@ fun RandomizerDialog(
                                             }
                                         }
                                     }
-
-                                    Text(
-                                        text = targetMovie.title,
-                                        style = MaterialTheme.typography.titleLarge,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color.White,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier
-                                            .align(Alignment.BottomStart)
-                                            .padding(12.dp)
-                                    )
                                 }
 
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .heightIn(min = 100.dp)
                                         .padding(12.dp)
                                 ) {
+                                    Text(
+                                        text = targetMovie.title,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+
+                                    Spacer(modifier = Modifier.height(2.dp))
                                     val metaInfo = listOfNotNull(
                                         if (targetMovie.type == "series") "📺 Сериал" else "🎬 Фильм",
                                         targetMovie.year.takeIf { it.isNotBlank() },
@@ -206,18 +224,20 @@ fun RandomizerDialog(
                                     Text(
                                         text = metaInfo,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
 
-                                    if (targetMovie.comment.isNotBlank()) {
-                                        Spacer(modifier = Modifier.height(6.dp))
-                                        Text(
-                                            text = targetMovie.comment,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
+                                    Spacer(modifier = Modifier.height(6.dp))
+
+                                    Text(
+                                        text = if (targetMovie.comment.isNotBlank()) targetMovie.comment else "Описание отсутствует",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (targetMovie.comment.isNotBlank()) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
                             }
                         }

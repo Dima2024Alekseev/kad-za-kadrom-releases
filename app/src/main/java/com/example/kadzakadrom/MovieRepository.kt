@@ -77,9 +77,35 @@ class MovieRepository(context: Context) {
         saveToFile(current)
     }
 
-    suspend fun deleteMovie(id: String) {
-        Log.d("KAD_DEBUG", "MovieRepository.deleteMovie id='$id'")
+    suspend fun moveToTrash(id: String) {
+        Log.d("KAD_DEBUG", "MovieRepository.moveToTrash id='$id'")
+        val current = _moviesFlow.value.toMutableList()
+        val index = current.indexOfFirst { it.id == id }
+        if (index != -1) {
+            current[index] = current[index].copy(isTrash = true)
+            saveToFile(current)
+        }
+    }
+
+    suspend fun restoreFromTrash(id: String) {
+        Log.d("KAD_DEBUG", "MovieRepository.restoreFromTrash id='$id'")
+        val current = _moviesFlow.value.toMutableList()
+        val index = current.indexOfFirst { it.id == id }
+        if (index != -1) {
+            current[index] = current[index].copy(isTrash = false)
+            saveToFile(current)
+        }
+    }
+
+    suspend fun permanentDelete(id: String) {
+        Log.d("KAD_DEBUG", "MovieRepository.permanentDelete id='$id'")
         val current = _moviesFlow.value.filter { it.id != id }
+        saveToFile(current)
+    }
+
+    suspend fun emptyTrash() {
+        Log.d("KAD_DEBUG", "MovieRepository.emptyTrash")
+        val current = _moviesFlow.value.filter { !it.isTrash }
         saveToFile(current)
     }
 

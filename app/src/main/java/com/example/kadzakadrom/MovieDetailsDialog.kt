@@ -14,6 +14,7 @@ import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.RestoreFromTrash
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.*
@@ -35,7 +36,8 @@ fun MovieDetailsDialog(
     movie: MovieEntity,
     onDismiss: () -> Unit,
     onEdit: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onRestore: () -> Unit = {}
 ) {
     Dialog(
         onDismissRequest = onDismiss,
@@ -56,27 +58,43 @@ fun MovieDetailsDialog(
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
             ) {
-                // Hero Poster Header
+                // Hero Poster Header (без обрезки постер-изображения)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(240.dp)
+                        .height(300.dp)
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)),
+                    contentAlignment = Alignment.Center
                 ) {
                     if (movie.image.isNotBlank()) {
+                        // Размытый темный фоновый постер для стильного бокового заполнения
+                        AsyncImage(
+                            model = movie.image,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color.Black.copy(alpha = 0.7f))
+                        )
+
+                        // Сам постер целиком без обрезки
                         AsyncImage(
                             model = movie.image,
                             contentDescription = movie.title,
-                            contentScale = ContentScale.Crop,
+                            contentScale = ContentScale.Fit,
                             modifier = Modifier
                                 .fillMaxSize()
-                                .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+                                .padding(vertical = 10.dp, horizontal = 16.dp)
                         )
                     } else {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
-                                .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)),
+                                .background(MaterialTheme.colorScheme.surfaceVariant),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
@@ -88,16 +106,16 @@ fun MovieDetailsDialog(
                         }
                     }
 
-                    // Градиентное затемнение
+                    // Градиентное затемнение сверху и снизу
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .background(
                                 Brush.verticalGradient(
                                     colors = listOf(
-                                        Color.Black.copy(alpha = 0.3f),
+                                        Color.Black.copy(alpha = 0.4f),
                                         Color.Transparent,
-                                        Color.Black.copy(alpha = 0.85f)
+                                        Color.Black.copy(alpha = 0.4f)
                                     )
                                 )
                             )
@@ -106,7 +124,11 @@ fun MovieDetailsDialog(
                     // Бейдж статуса
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = if (movie.status == "watched") MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.tertiaryContainer,
+                        color = when {
+                            movie.isTrash -> MaterialTheme.colorScheme.errorContainer
+                            movie.status == "watched" -> MaterialTheme.colorScheme.primaryContainer
+                            else -> MaterialTheme.colorScheme.tertiaryContainer
+                        },
                         modifier = Modifier
                             .padding(14.dp)
                             .align(Alignment.TopStart)
@@ -116,17 +138,33 @@ fun MovieDetailsDialog(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                         ) {
                             Icon(
-                                imageVector = if (movie.status == "watched") Icons.Default.CheckCircle else Icons.Default.Bookmark,
+                                imageVector = when {
+                                    movie.isTrash -> Icons.Default.Delete
+                                    movie.status == "watched" -> Icons.Default.CheckCircle
+                                    else -> Icons.Default.Bookmark
+                                },
                                 contentDescription = null,
-                                tint = if (movie.status == "watched") MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onTertiaryContainer,
+                                tint = when {
+                                    movie.isTrash -> MaterialTheme.colorScheme.onErrorContainer
+                                    movie.status == "watched" -> MaterialTheme.colorScheme.onPrimaryContainer
+                                    else -> MaterialTheme.colorScheme.onTertiaryContainer
+                                },
                                 modifier = Modifier.size(15.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = if (movie.status == "watched") "Просмотрено" else "В планах",
+                                text = when {
+                                    movie.isTrash -> "В корзине"
+                                    movie.status == "watched" -> "Просмотрено"
+                                    else -> "В планах"
+                                },
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = if (movie.status == "watched") MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onTertiaryContainer
+                                color = when {
+                                    movie.isTrash -> MaterialTheme.colorScheme.onErrorContainer
+                                    movie.status == "watched" -> MaterialTheme.colorScheme.onPrimaryContainer
+                                    else -> MaterialTheme.colorScheme.onTertiaryContainer
+                                }
                             )
                         }
                     }
@@ -160,17 +198,6 @@ fun MovieDetailsDialog(
                             }
                         }
                     }
-
-                    // Название фильма
-                    Text(
-                        text = movie.title,
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(16.dp)
-                    )
                 }
 
                 // Информационный блок
@@ -180,6 +207,13 @@ fun MovieDetailsDialog(
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    // Название фильма / сериала
+                    Text(
+                        text = movie.title,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
                     // Теги: тип, год, жанр
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -285,31 +319,53 @@ fun MovieDetailsDialog(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        IconButton(
-                            onClick = { onDelete(); onDismiss() }
-                        ) {
-                            Icon(
-                                Icons.Default.Delete,
-                                contentDescription = "Удалить",
-                                tint = MaterialTheme.colorScheme.error
-                            )
-                        }
-
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(
-                                onClick = { onEdit(); onDismiss() },
+                        if (movie.isTrash) {
+                            Button(
+                                onClick = { onRestore(); onDismiss() },
+                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                                 shape = RoundedCornerShape(12.dp)
                             ) {
-                                Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Default.RestoreFromTrash, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Править")
+                                Text("Восстановить")
                             }
 
                             Button(
-                                onClick = onDismiss,
+                                onClick = { onDelete(); onDismiss() },
+                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                                 shape = RoundedCornerShape(12.dp)
                             ) {
-                                Text("Закрыть")
+                                Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Удалить навсегда")
+                            }
+                        } else {
+                            IconButton(
+                                onClick = { onDelete(); onDismiss() }
+                            ) {
+                                Icon(
+                                    Icons.Default.Delete,
+                                    contentDescription = "Удалить",
+                                    tint = MaterialTheme.colorScheme.error
+                                )
+                            }
+
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(
+                                    onClick = { onEdit(); onDismiss() },
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Править")
+                                }
+
+                                Button(
+                                    onClick = onDismiss,
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Text("Закрыть")
+                                }
                             }
                         }
                     }

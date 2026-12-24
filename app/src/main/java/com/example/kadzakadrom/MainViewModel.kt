@@ -39,10 +39,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun deleteMovie(id: String) {
-        Log.d("KAD_DEBUG", "MainViewModel.deleteMovie -> id='$id'")
+    fun moveToTrash(id: String) {
+        Log.d("KAD_DEBUG", "MainViewModel.moveToTrash -> id='$id'")
         viewModelScope.launch {
-            repository.deleteMovie(id)
+            repository.moveToTrash(id)
+        }
+    }
+
+    fun restoreFromTrash(id: String) {
+        Log.d("KAD_DEBUG", "MainViewModel.restoreFromTrash -> id='$id'")
+        viewModelScope.launch {
+            repository.restoreFromTrash(id)
+        }
+    }
+
+    fun permanentDeleteMovie(id: String) {
+        Log.d("KAD_DEBUG", "MainViewModel.permanentDeleteMovie -> id='$id'")
+        viewModelScope.launch {
+            repository.permanentDelete(id)
+        }
+    }
+
+    fun emptyTrash() {
+        Log.d("KAD_DEBUG", "MainViewModel.emptyTrash")
+        viewModelScope.launch {
+            repository.emptyTrash()
         }
     }
 
