@@ -33,7 +33,7 @@ fun RandomizerDialog(
     onDismiss: () -> Unit,
     onSelectMovie: (MovieEntity) -> Unit
 ) {
-    val wantMovies = remember(movies) { movies.filter { it.status == "want" }.ifEmpty { movies } }
+    val wantMovies = remember(movies) { movies.filter { !it.isTrash && it.status == "want" } }
     var currentMovie by remember { mutableStateOf(wantMovies.randomOrNull()) }
 
     Dialog(onDismissRequest = onDismiss) {
@@ -64,7 +64,7 @@ fun RandomizerDialog(
                         modifier = Modifier.size(24.dp)
                     )
                     Text(
-                        text = "Что посмотреть вечером?",
+                        text = "Что посмотреть?",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold
                     )
@@ -115,11 +115,26 @@ fun RandomizerDialog(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     if (targetMovie.image.isNotBlank()) {
+                                        val safePoster = getSafePosterUrl(targetMovie.image)
+                                        var isImageLoading by remember(targetMovie.image) { mutableStateOf(true) }
+
+                                        if (isImageLoading) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
+                                                    .shimmerLoading()
+                                            )
+                                        }
+
                                         // Размытый темный фоновый постер для заполнения боковых пространств
                                         AsyncImage(
-                                            model = targetMovie.image,
+                                            model = safePoster,
                                             contentDescription = null,
                                             contentScale = ContentScale.Crop,
+                                            onLoading = { isImageLoading = true },
+                                            onSuccess = { isImageLoading = false },
+                                            onError = { isImageLoading = false },
                                             modifier = Modifier.fillMaxSize()
                                         )
                                         Box(
@@ -130,7 +145,7 @@ fun RandomizerDialog(
 
                                         // Постер без обрезки (ContentScale.Fit)
                                         AsyncImage(
-                                            model = targetMovie.image,
+                                            model = safePoster,
                                             contentDescription = targetMovie.title,
                                             contentScale = ContentScale.Fit,
                                             modifier = Modifier
@@ -261,7 +276,7 @@ fun RandomizerDialog(
                         ) {
                             Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Крутить 🎲")
+                            Text("Крутить")
                         }
 
                         currentMovie?.let { selected ->

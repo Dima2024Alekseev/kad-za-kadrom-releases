@@ -16,6 +16,10 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,9 +40,14 @@ fun MovieCardItem(
     onLongClick: () -> Unit = {},
     isSelectionMode: Boolean = false,
     isSelected: Boolean = false,
+    showSkeleton: Boolean = false,
+    onLoadingStateChange: (Boolean) -> Unit = {},
     onStatusChange: () -> Unit = {},
     onDelete: () -> Unit = {}
 ) {
+    var isImageLoading by remember(movie.image) { mutableStateOf(movie.image.isNotBlank()) }
+    val isSkeletonVisible = showSkeleton || (isImageLoading && movie.image.isNotBlank())
+
     Card(
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(
@@ -63,11 +72,32 @@ fun MovieCardItem(
                     .fillMaxWidth()
                     .aspectRatio(0.75f)
             ) {
+                if (isSkeletonVisible) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
+                            .shimmerLoading()
+                    )
+                }
+
                 if (movie.image.isNotBlank()) {
                     AsyncImage(
-                        model = movie.image,
+                        model = getSafePosterUrl(movie.image),
                         contentDescription = movie.title,
                         contentScale = ContentScale.Crop,
+                        onLoading = {
+                            isImageLoading = true
+                            onLoadingStateChange(true)
+                        },
+                        onSuccess = {
+                            isImageLoading = false
+                            onLoadingStateChange(false)
+                        },
+                        onError = {
+                            isImageLoading = false
+                            onLoadingStateChange(false)
+                        },
                         modifier = Modifier
                             .fillMaxSize()
                             .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))

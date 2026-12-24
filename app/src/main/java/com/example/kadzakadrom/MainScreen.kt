@@ -24,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -1076,6 +1077,8 @@ fun MainScreen(
                                 }
                             }
                         } else {
+                            val rowLoadingMap = remember { mutableStateMapOf<String, Boolean>() }
+
                             LazyVerticalGrid(
                                 state = gridState,
                                 columns = GridCells.Adaptive(minSize = 160.dp),
@@ -1084,12 +1087,23 @@ fun MainScreen(
                                 contentPadding = PaddingValues(bottom = 85.dp),
                                 modifier = Modifier.fillMaxSize()
                             ) {
-                                items(movies, key = { it.id }) { movie ->
+                                itemsIndexed(movies, key = { _, movie -> movie.id }) { index, movie ->
                                     val isSelected = selectedMovieIds.contains(movie.id)
+                                    val pairIndex = if (index % 2 == 0) index + 1 else index - 1
+                                    val pairMovie = if (pairIndex in movies.indices) movies[pairIndex] else null
+
+                                    val isSelfLoading = rowLoadingMap[movie.id] ?: (movie.image.isNotBlank())
+                                    val isPairLoading = pairMovie?.let { rowLoadingMap[it.id] ?: (it.image.isNotBlank()) } ?: false
+                                    val showRowSkeleton = isSelfLoading || isPairLoading
+
                                     MovieCardItem(
                                         movie = movie,
                                         isSelectionMode = isSelectionMode,
                                         isSelected = isSelected,
+                                        showSkeleton = showRowSkeleton,
+                                        onLoadingStateChange = { isLoading ->
+                                            rowLoadingMap[movie.id] = isLoading
+                                        },
                                         onClick = {
                                             if (isSelectionMode) {
                                                 selectedMovieIds = if (isSelected) {
@@ -1212,14 +1226,13 @@ fun MainScreen(
                 viewModel.setStatus(movie.status)
                 viewModel.setType("all")
                 viewModel.setSearchQuery("")
-                android.widget.Toast.makeText(context, "Сохранено: ${movie.title}", android.widget.Toast.LENGTH_SHORT).show()
             }
         )
     }
 
     if (showRandomizerDialog) {
         RandomizerDialog(
-            movies = allMovies,
+            movies = allMovies.filter { !it.isTrash },
             onDismiss = { showRandomizerDialog = false },
             onSelectMovie = { selected ->
                 selectedMovieForDetails = selected
@@ -1239,7 +1252,6 @@ fun MainScreen(
                 viewModel.setStatus(updated.status)
                 viewModel.setType("all")
                 viewModel.setSearchQuery("")
-                android.widget.Toast.makeText(context, "Обновлено: ${updated.title}", android.widget.Toast.LENGTH_SHORT).show()
             }
         )
     }

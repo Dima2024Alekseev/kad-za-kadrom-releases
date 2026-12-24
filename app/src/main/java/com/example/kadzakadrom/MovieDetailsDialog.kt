@@ -19,6 +19,10 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -68,11 +72,26 @@ fun MovieDetailsDialog(
                     contentAlignment = Alignment.Center
                 ) {
                     if (movie.image.isNotBlank()) {
+                        val safePoster = getSafePosterUrl(movie.image)
+                        var isImageLoading by remember(movie.image) { mutableStateOf(true) }
+
+                        if (isImageLoading) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+                                    .shimmerLoading()
+                            )
+                        }
+
                         // Размытый темный фоновый постер для стильного бокового заполнения
                         AsyncImage(
-                            model = movie.image,
+                            model = safePoster,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
+                            onLoading = { isImageLoading = true },
+                            onSuccess = { isImageLoading = false },
+                            onError = { isImageLoading = false },
                             modifier = Modifier.fillMaxSize()
                         )
                         Box(
@@ -83,7 +102,7 @@ fun MovieDetailsDialog(
 
                         // Сам постер целиком без обрезки
                         AsyncImage(
-                            model = movie.image,
+                            model = safePoster,
                             contentDescription = movie.title,
                             contentScale = ContentScale.Fit,
                             modifier = Modifier
