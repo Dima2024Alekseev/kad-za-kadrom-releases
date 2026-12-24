@@ -60,6 +60,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -67,6 +68,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -200,11 +203,16 @@ fun MainScreen(
     val checkForUpdate: suspend (Boolean) -> Unit = { isManual ->
         try {
             val json = withContext(Dispatchers.IO) {
-                val url = URL("https://raw.githubusercontent.com/Dima2024Alekseev/kad-za-kadrom-releases/main/version.json")
+                val timestamp = System.currentTimeMillis()
+                val url = URL("https://raw.githubusercontent.com/Dima2024Alekseev/kad-za-kadrom-releases/main/version.json?t=$timestamp")
                 val connection = (url.openConnection() as java.net.HttpURLConnection).apply {
+                    useCaches = false
+                    defaultUseCaches = false
                     connectTimeout = 5000
                     readTimeout = 5000
-                    setRequestProperty("User-Agent", "KadZaKadrom/2.5")
+                    setRequestProperty("Cache-Control", "no-cache, no-store, must-revalidate")
+                    setRequestProperty("Pragma", "no-cache")
+                    setRequestProperty("User-Agent", "KadZaKadrom/3.3")
                 }
                 val text = connection.inputStream.bufferedReader().use { it.readText() }
                 connection.disconnect()
@@ -220,6 +228,8 @@ fun MainScreen(
                 info.versionCode.toLong()
             }
 
+            android.util.Log.d("KAD_DEBUG", "checkForUpdate: serverCode=$serverCode, currentCode=$currentCode")
+
             if (serverCode > currentCode) {
                 updateDialogInfo = json
             } else if (isManual) {
@@ -233,8 +243,19 @@ fun MainScreen(
         }
     }
 
-    LaunchedEffect(Unit) {
-        checkForUpdate(false)
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                scope.launch {
+                    checkForUpdate(false)
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
     }
 
     val prefs = remember { context.getSharedPreferences("kad_za_kadrom", Context.MODE_PRIVATE) }
