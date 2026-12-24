@@ -199,6 +199,18 @@ fun MainScreen(
     var biometricEnabled by remember { mutableStateOf(prefs.getString("biometric_enabled", "false") == "true") }
     var pushEnabled by remember { mutableStateOf(prefs.getString("push_enabled", "true") == "true") }
 
+    LaunchedEffect(pushEnabled) {
+        try {
+            if (pushEnabled) {
+                com.google.firebase.messaging.FirebaseMessaging.getInstance().subscribeToTopic("updates")
+            } else {
+                com.google.firebase.messaging.FirebaseMessaging.getInstance().unsubscribeFromTopic("updates")
+            }
+        } catch (e: Exception) {
+            android.util.Log.e("KAD_DEBUG", "FCM topic subscription error", e)
+        }
+    }
+
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         uri?.let {
             scope.launch {
