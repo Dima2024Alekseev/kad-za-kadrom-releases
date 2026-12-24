@@ -21,15 +21,15 @@ android {
         applicationId = "com.example.kadzakadrom"
         minSdk = 24
         targetSdk = 34
-        versionCode = 32
-        versionName = "4.1"
+        versionCode = 33
+        versionName = "4.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-        val kinopoiskApiKey = localProps.getProperty("kinopoisk.apiKey")
-            ?: System.getenv("KINOPOISK_API_KEY")
-            ?: "e30ffed0-76ab-4dd6-b41f-4c9da2b2735b"
-        buildConfigField("String", "KINOPOISK_API_KEY", "\"$kinopoiskApiKey\"")
+        val tmdbApiKey = localProps.getProperty("tmdb.apiKey")
+            ?: System.getenv("TMDB_API_KEY")
+            ?: ""
+        buildConfigField("String", "TMDB_API_KEY", "\"$tmdbApiKey\"")
     }
 
     signingConfigs {
