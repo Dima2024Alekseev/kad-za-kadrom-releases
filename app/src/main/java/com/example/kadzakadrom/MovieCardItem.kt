@@ -81,9 +81,12 @@ fun MovieCardItem(
                     )
                 }
 
-                if (movie.image.isNotBlank()) {
+                val posterPath = movie.image.trim()
+                var isImageError by remember(posterPath) { mutableStateOf(posterPath.isBlank()) }
+
+                if (!isImageError && posterPath.isNotBlank()) {
                     AsyncImage(
-                        model = getSafePosterUrl(movie.image),
+                        model = getSafePosterUrl(posterPath),
                         contentDescription = movie.title,
                         contentScale = ContentScale.Crop,
                         onLoading = {
@@ -92,10 +95,12 @@ fun MovieCardItem(
                         },
                         onSuccess = {
                             isImageLoading = false
+                            isImageError = false
                             onLoadingStateChange(false)
                         },
                         onError = {
                             isImageLoading = false
+                            isImageError = true
                             onLoadingStateChange(false)
                         },
                         modifier = Modifier
@@ -112,7 +117,7 @@ fun MovieCardItem(
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Icon(
-                                imageVector = Icons.Default.Movie,
+                                imageVector = if (movie.type == "series") Icons.Default.Tv else Icons.Default.Movie,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
                                 modifier = Modifier.size(40.dp)

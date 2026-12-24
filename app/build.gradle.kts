@@ -5,6 +5,7 @@ plugins {
     id("com.google.gms.google-services")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
+    id("com.google.devtools.ksp")
 }
 
 val localProps = Properties().apply {
@@ -20,10 +21,15 @@ android {
         applicationId = "com.example.kadzakadrom"
         minSdk = 24
         targetSdk = 34
-        versionCode = 30
-        versionName = "3.9"
+        versionCode = 31
+        versionName = "4.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        val kinopoiskApiKey = localProps.getProperty("kinopoisk.apiKey")
+            ?: System.getenv("KINOPOISK_API_KEY")
+            ?: "e30ffed0-76ab-4dd6-b41f-4c9da2b2735b"
+        buildConfigField("String", "KINOPOISK_API_KEY", "\"$kinopoiskApiKey\"")
     }
 
     signingConfigs {
@@ -68,6 +74,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     composeOptions {
@@ -105,8 +112,20 @@ dependencies {
     // Coil for Compose
     implementation("io.coil-kt:coil-compose:2.6.0")
 
+    // Retrofit & OkHttp Networking
+    implementation("com.squareup.retrofit2:retrofit:2.11.0")
+    implementation("com.squareup.retrofit2:converter-gson:2.11.0")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.squareup.okhttp3:logging-interceptor:4.12.0")
+
     // Kotlinx Serialization
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3")
+
+    // Room Database
+    val roomVersion = "2.8.5"
+    implementation("androidx.room:room-runtime:$roomVersion")
+    implementation("androidx.room:room-ktx:$roomVersion")
+    ksp("androidx.room:room-compiler:$roomVersion")
 
     // Firebase & Biometric
     implementation(platform("com.google.firebase:firebase-bom:33.7.0"))

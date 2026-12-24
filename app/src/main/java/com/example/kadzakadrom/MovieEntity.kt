@@ -1,10 +1,13 @@
 package com.example.kadzakadrom
 
+import androidx.room.Entity
+import androidx.room.PrimaryKey
 import kotlinx.serialization.Serializable
 
 @Serializable
+@Entity(tableName = "movies")
 data class MovieEntity(
-    val id: String,
+    @PrimaryKey val id: String,
     val title: String,
     val type: String,
     val status: String,
