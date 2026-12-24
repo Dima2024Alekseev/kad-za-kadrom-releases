@@ -1,11 +1,17 @@
 package com.example.kadzakadrom
 
+import android.app.Activity
+import android.content.Intent
+import android.speech.RecognizerIntent
 import android.util.Log
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -63,6 +69,41 @@ fun AddEditMovieDialog(
     var isFetchingDetails by remember { mutableStateOf(false) }
     var userIsTyping by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+
+    var activeVoiceField by remember { mutableStateOf<String?>(null) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+
+    val speechLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spokenText = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+            if (!spokenText.isNullOrBlank()) {
+                if (activeVoiceField == "title") {
+                    title = spokenText
+                    userIsTyping = true
+                } else if (activeVoiceField == "comment") {
+                    comment = if (comment.isBlank()) spokenText else "$comment $spokenText"
+                }
+            }
+        }
+    }
+
+    val launchVoiceInput = { field: String, prompt: String ->
+        activeVoiceField = field
+        try {
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
+                putExtra(RecognizerIntent.EXTRA_PROMPT, prompt)
+            }
+            speechLauncher.launch(intent)
+        } catch (e: Exception) {
+            android.widget.Toast.makeText(context, "Голосовой ввод недоступен на вашем устройстве", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
 
     // Поиск выполняется только когда пользователь непосредственно печатает
     LaunchedEffect(title, userIsTyping) {
@@ -151,6 +192,15 @@ fun AddEditMovieDialog(
                         userIsTyping = true
                     },
                     label = { Text("Название (поиск в сети)") },
+                    trailingIcon = {
+                        IconButton(onClick = { launchVoiceInput("title", "Произнесите название...") }) {
+                            Icon(
+                                imageVector = Icons.Default.Mic,
+                                contentDescription = "Голосовой ввод",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true
                 )
@@ -241,6 +291,15 @@ fun AddEditMovieDialog(
                     value = comment,
                     onValueChange = { comment = it },
                     label = { Text("Комментарий / Описание") },
+                    trailingIcon = {
+                        IconButton(onClick = { launchVoiceInput("comment", "Надиктуйте описание...") }) {
+                            Icon(
+                                imageVector = Icons.Default.Mic,
+                                contentDescription = "Голосовой ввод",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    },
                     modifier = Modifier.fillMaxWidth()
                 )
             }
