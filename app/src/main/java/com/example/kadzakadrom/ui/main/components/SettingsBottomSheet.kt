@@ -65,7 +65,7 @@ fun SettingsBottomSheet(
                 )
             }
 
-            // Push-уведомления
+            // Push-уведомления для приложения
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant,
