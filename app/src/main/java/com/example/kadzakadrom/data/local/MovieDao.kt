@@ -1,4 +1,4 @@
-package com.example.kadzakadrom
+package com.example.kadzakadrom.data.local
 
 import androidx.room.Dao
 import androidx.room.Insert

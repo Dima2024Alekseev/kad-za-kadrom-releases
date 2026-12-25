@@ -1,7 +1,9 @@
-package com.example.kadzakadrom
+package com.example.kadzakadrom.data.remote
 
 import android.content.Context
 import android.util.Log
+import com.example.kadzakadrom.BuildConfig
+import com.example.kadzakadrom.ui.dialogs.CinemetaCandidate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Cache
@@ -200,6 +202,7 @@ class MovieSearchRepository(context: Context) {
                         )
                     }
                 } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
                     Log.e("KAD_DEBUG", "TMDB multiSearch fallback error", e)
                 }
             }
@@ -252,8 +255,95 @@ class MovieSearchRepository(context: Context) {
                 description = description
             )
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             Log.e("KAD_DEBUG", "TMDB fetchMovieDetails error", e)
             null
+        }
+    }
+
+    suspend fun fetchPopularDiscoverPage(selectedType: String = "all", page: Int = 1): List<CinemetaCandidate> = withContext(Dispatchers.IO) {
+        Log.d("KAD_DEBUG", "fetchPopularDiscoverPage selectedType='$selectedType', page=$page")
+        try {
+            val moviesList = mutableListOf<CinemetaCandidate>()
+            val seriesList = mutableListOf<CinemetaCandidate>()
+
+            if (selectedType == "movie" || selectedType == "all") {
+                try {
+                    val res = api.getPopularMovies(language = "ru-RU", page = page)
+                    val items = res.results ?: emptyList()
+                    for (item in items) {
+                        val idStr = item.id.toString()
+                        if (idStr == "0" || moviesList.any { it.id == idStr }) continue
+                        val title = item.displayTitle
+                        if (title.isBlank()) continue
+                        val poster = buildPosterUrl(item.posterPath)
+                        val genreNames = item.genreIds?.mapNotNull { genreMap[it] } ?: emptyList()
+                        moviesList.add(
+                            CinemetaCandidate(
+                                id = idStr,
+                                title = title,
+                                type = "movie",
+                                year = item.releaseYear,
+                                poster = poster,
+                                genre = genreNames.joinToString(", "),
+                                rating = item.voteAverage,
+                                description = item.overview.orEmpty()
+                            )
+                        )
+                    }
+                } catch (e: Exception) {
+                    Log.e("KAD_DEBUG", "Error fetching popular movies page $page", e)
+                }
+            }
+
+            if (selectedType == "series" || selectedType == "all") {
+                try {
+                    val res = api.getPopularTv(language = "ru-RU", page = page)
+                    val items = res.results ?: emptyList()
+                    for (item in items) {
+                        val idStr = item.id.toString()
+                        if (idStr == "0" || seriesList.any { it.id == idStr }) continue
+                        val title = item.displayTitle
+                        if (title.isBlank()) continue
+                        val poster = buildPosterUrl(item.posterPath)
+                        val genreNames = item.genreIds?.mapNotNull { genreMap[it] } ?: emptyList()
+                        seriesList.add(
+                            CinemetaCandidate(
+                                id = idStr,
+                                title = title,
+                                type = "series",
+                                year = item.releaseYear,
+                                poster = poster,
+                                genre = genreNames.joinToString(", "),
+                                rating = item.voteAverage,
+                                description = item.overview.orEmpty()
+                            )
+                        )
+                    }
+                } catch (e: Exception) {
+                    Log.e("KAD_DEBUG", "Error fetching popular tv page $page", e)
+                }
+            }
+
+            val list = mutableListOf<CinemetaCandidate>()
+            if (selectedType == "all") {
+                val maxLen = maxOf(moviesList.size, seriesList.size)
+                for (i in 0 until maxLen) {
+                    if (i < moviesList.size) list.add(moviesList[i])
+                    if (i < seriesList.size) list.add(seriesList[i])
+                }
+            } else if (selectedType == "movie") {
+                list.addAll(moviesList)
+            } else {
+                list.addAll(seriesList)
+            }
+
+            Log.d("KAD_DEBUG", "fetchPopularDiscoverPage result count=${list.size}")
+            list
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            Log.e("KAD_DEBUG", "fetchPopularDiscoverPage error", e)
+            emptyList()
         }
     }
 }

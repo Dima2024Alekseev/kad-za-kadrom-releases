@@ -18,6 +18,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import com.example.kadzakadrom.ui.main.MainScreen
+import com.example.kadzakadrom.utils.NetworkBridge
 
 class MainActivity : FragmentActivity() {
 
@@ -26,6 +28,10 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+            android.util.Log.e("KAD_DEBUG_CRASH", "Uncaught exception in thread ${thread.name}", throwable)
+        }
+
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
             if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
                 requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1001)
@@ -33,6 +39,20 @@ class MainActivity : FragmentActivity() {
         }
 
         val prefs = getSharedPreferences("kad_za_kadrom", Context.MODE_PRIVATE)
+        val isPushEnabled = prefs.getString("push_notifications_enabled", "true") != "false"
+        if (isPushEnabled) {
+            try {
+                com.google.firebase.messaging.FirebaseMessaging.getInstance().subscribeToTopic("updates")
+                    .addOnCompleteListener { task ->
+                        if (task.isSuccessful) {
+                            android.util.Log.d("KAD_DEBUG", "FCM Subscribed to topic 'updates' successfully")
+                        }
+                    }
+            } catch (e: Exception) {
+                android.util.Log.e("KAD_DEBUG", "FCM topic subscription error", e)
+            }
+        }
+
         val isBiometricEnabled = prefs.getString("biometric_enabled", "false") == "true"
 
         if (isBiometricEnabled) {

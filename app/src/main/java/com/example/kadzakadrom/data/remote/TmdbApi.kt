@@ -1,4 +1,4 @@
-package com.example.kadzakadrom
+package com.example.kadzakadrom.data.remote
 
 import retrofit2.http.GET
 import retrofit2.http.Path
@@ -38,4 +38,22 @@ interface TmdbApi {
         @Path("id") id: Int,
         @Query("language") language: String = "ru-RU"
     ): TmdbDetailsDto
+
+    @GET("movie/popular")
+    suspend fun getPopularMovies(
+        @Query("language") language: String = "ru-RU",
+        @Query("page") page: Int = 1
+    ): TmdbSearchResponse
+
+    @GET("tv/popular")
+    suspend fun getPopularTv(
+        @Query("language") language: String = "ru-RU",
+        @Query("page") page: Int = 1
+    ): TmdbSearchResponse
+
+    @GET("trending/all/week")
+    suspend fun getTrendingWeek(
+        @Query("language") language: String = "ru-RU",
+        @Query("page") page: Int = 1
+    ): TmdbSearchResponse
 }

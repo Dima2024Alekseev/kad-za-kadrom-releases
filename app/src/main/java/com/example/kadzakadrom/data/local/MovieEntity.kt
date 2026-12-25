@@ -1,4 +1,4 @@
-package com.example.kadzakadrom
+package com.example.kadzakadrom.data.local
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey

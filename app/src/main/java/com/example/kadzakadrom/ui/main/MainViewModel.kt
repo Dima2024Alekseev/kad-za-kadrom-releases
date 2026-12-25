@@ -1,0 +1,193 @@
+package com.example.kadzakadrom.ui.main
+
+import android.app.Application
+import android.util.Log
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.kadzakadrom.data.local.MovieEntity
+import com.example.kadzakadrom.data.local.MovieRepository
+import com.example.kadzakadrom.data.remote.MovieSearchRepository
+import com.example.kadzakadrom.ui.dialogs.CinemetaCandidate
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import java.util.UUID
+
+class MainViewModel(application: Application) : AndroidViewModel(application) {
+    private val repository = MovieRepository(application)
+    private val searchRepository = MovieSearchRepository(application)
+
+    val activeStatus = MutableStateFlow("discover") // "discover", "watched", "want", "trash"
+    val activeType = MutableStateFlow("all") // "all", "movie", "series"
+    val searchQuery = MutableStateFlow("")
+
+    val movies: StateFlow<List<MovieEntity>> = repository.allMoviesFlow
+    val discoverMovies = MutableStateFlow<List<CinemetaCandidate>>(emptyList())
+    val isDiscoverLoading = MutableStateFlow(false)
+    val isDiscoverLoadingMore = MutableStateFlow(false)
+
+    private var currentDiscoverPage = 1
+
+    init {
+        loadDiscoverItems("all")
+    }
+
+    fun loadDiscoverItems(type: String = activeType.value) {
+        currentDiscoverPage = 1
+        viewModelScope.launch {
+            isDiscoverLoading.value = true
+            try {
+                val list1 = searchRepository.fetchPopularDiscoverPage(type, 1)
+                val list2 = searchRepository.fetchPopularDiscoverPage(type, 2)
+                val combined = (list1 + list2).distinctBy { "${it.type}_${it.id}" }
+                discoverMovies.value = combined
+                currentDiscoverPage = 2
+            } catch (e: Exception) {
+                Log.e("KAD_DEBUG", "Error loading discover items", e)
+            } finally {
+                isDiscoverLoading.value = false
+            }
+        }
+    }
+
+    fun loadNextDiscoverPage() {
+        if (isDiscoverLoading.value || isDiscoverLoadingMore.value) return
+        val nextPage = currentDiscoverPage + 1
+        viewModelScope.launch {
+            isDiscoverLoadingMore.value = true
+            try {
+                val newItems = searchRepository.fetchPopularDiscoverPage(activeType.value, nextPage)
+                if (newItems.isNotEmpty()) {
+                    val currentList = discoverMovies.value.toMutableList()
+                    newItems.forEach { item ->
+                        if (currentList.none { it.id == item.id && it.type == item.type }) {
+                            currentList.add(item)
+                        }
+                    }
+                    discoverMovies.value = currentList
+                    currentDiscoverPage = nextPage
+                }
+            } catch (e: Exception) {
+                Log.e("KAD_DEBUG", "Error loading next discover page $nextPage", e)
+            } finally {
+                isDiscoverLoadingMore.value = false
+            }
+        }
+    }
+
+    fun addCandidateToCollection(candidate: CinemetaCandidate, targetStatus: String) {
+        viewModelScope.launch {
+            val entity = MovieEntity(
+                id = candidate.id.ifBlank { UUID.randomUUID().toString() },
+                title = candidate.title,
+                type = candidate.type,
+                status = targetStatus,
+                rating = candidate.rating,
+                comment = candidate.description,
+                image = candidate.poster,
+                year = candidate.year,
+                genre = candidate.genre,
+                dateAdded = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date()),
+                isTrash = false
+            )
+            repository.saveMovie(entity)
+        }
+    }
+
+    fun setStatus(status: String) {
+        Log.d("KAD_DEBUG", "MainViewModel.setStatus -> '$status'")
+        activeStatus.value = status
+    }
+
+    private var searchJob: Job? = null
+
+    fun setType(type: String) {
+        Log.d("KAD_DEBUG", "MainViewModel.setType -> '$type'")
+        activeType.value = type
+        if (activeStatus.value == "discover") {
+            if (searchQuery.value.trim().length >= 2) {
+                performDiscoverSearch(searchQuery.value)
+            } else {
+                loadDiscoverItems(type)
+            }
+        }
+    }
+
+    fun setSearchQuery(query: String) {
+        Log.d("KAD_DEBUG", "MainViewModel.setSearchQuery -> '$query'")
+        searchQuery.value = query
+        if (activeStatus.value == "discover") {
+            performDiscoverSearch(query)
+        }
+    }
+
+    private fun performDiscoverSearch(query: String) {
+        searchJob?.cancel()
+        val trimmed = query.trim()
+        if (trimmed.length < 2) {
+            if (trimmed.isBlank()) {
+                loadDiscoverItems(activeType.value)
+            }
+            return
+        }
+
+        searchJob = viewModelScope.launch {
+            delay(350)
+            isDiscoverLoading.value = true
+            try {
+                val results = searchRepository.searchMovieOrSeries(trimmed, activeType.value)
+                discoverMovies.value = results
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                Log.e("KAD_DEBUG", "Error performing discover search for '$trimmed'", e)
+            } finally {
+                isDiscoverLoading.value = false
+            }
+        }
+    }
+
+    fun addOrUpdateMovie(movie: MovieEntity) {
+        Log.d("KAD_DEBUG", "MainViewModel.addOrUpdateMovie -> title='${movie.title}', status='${movie.status}'")
+        viewModelScope.launch {
+            repository.saveMovie(movie)
+        }
+    }
+
+    fun moveToTrash(id: String) {
+        Log.d("KAD_DEBUG", "MainViewModel.moveToTrash -> id='$id'")
+        viewModelScope.launch {
+            repository.moveToTrash(id)
+        }
+    }
+
+    fun restoreFromTrash(id: String) {
+        Log.d("KAD_DEBUG", "MainViewModel.restoreFromTrash -> id='$id'")
+        viewModelScope.launch {
+            repository.restoreFromTrash(id)
+        }
+    }
+
+    fun permanentDeleteMovie(id: String) {
+        Log.d("KAD_DEBUG", "MainViewModel.permanentDeleteMovie -> id='$id'")
+        viewModelScope.launch {
+            repository.permanentDelete(id)
+        }
+    }
+
+    fun emptyTrash() {
+        Log.d("KAD_DEBUG", "MainViewModel.emptyTrash")
+        viewModelScope.launch {
+            repository.emptyTrash()
+        }
+    }
+
+    suspend fun exportBackupJson(): String {
+        return repository.exportToJson()
+    }
+
+    suspend fun importBackupJson(json: String): Boolean {
+        return repository.importFromJson(json)
+    }
+}

@@ -1,7 +1,6 @@
-package com.example.kadzakadrom
+package com.example.kadzakadrom.utils
 
 import android.app.Activity
-import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -102,47 +101,36 @@ class UpdateBridge(
                                 }
                             }
                         }
+                        output.flush()
                     }
                 }
                 connection.disconnect()
 
-                if (!apkFile.exists() || apkFile.length() == 0L) {
-                    throw IllegalStateException("Скачанный файл пуст")
-                }
-
                 mainHandler.post {
-                    installingApk(apkFile)
                     downloading = false
+                    installApk(apkFile)
                 }
-            } catch (error: Exception) {
-                downloading = false
-                val msg = error.message ?: "Ошибка загрузки обновления"
+            } catch (e: Exception) {
                 mainHandler.post {
-                    onError(msg)
-                    Toast.makeText(
-                        activity,
-                        msg,
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    downloading = false
+                    onError(e.message ?: "Ошибка скачивания обновления")
                 }
             }
         }
     }
 
-    private fun installingApk(apkFile: File) {
-        if (activity.isFinishing || activity.isDestroyed) return
-        val uri = FileProvider.getUriForFile(
-            activity,
-            "${activity.packageName}.fileprovider",
-            apkFile
-        )
-        val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, "application/vnd.android.package-archive")
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            clipData = ClipData.newRawUri("apk", uri)
+    private fun installApk(apkFile: File) {
+        try {
+            val authority = "${activity.packageName}.fileprovider"
+            val contentUri = FileProvider.getUriForFile(activity, authority, apkFile)
+
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(contentUri, "application/vnd.android.package-archive")
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION
+            }
+            activity.startActivity(intent)
+        } catch (e: Exception) {
+            Toast.makeText(activity, "Не удалось запустить установщик: ${e.message}", Toast.LENGTH_LONG).show()
         }
-        activity.startActivity(intent)
-        activity.finishAndRemoveTask()
     }
 }

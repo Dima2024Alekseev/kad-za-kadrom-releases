@@ -1,4 +1,4 @@
-package com.example.kadzakadrom
+package com.example.kadzakadrom.data.local
 
 import android.content.Context
 import androidx.room.Database
