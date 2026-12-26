@@ -40,7 +40,9 @@ data class CinemetaCandidate(
     val poster: String,
     val genre: String,
     val rating: Float,
-    val description: String = ""
+    val description: String = "",
+    val country: String = "",
+    val seasonsInfo: String = ""
 )
 
 @OptIn(ExperimentalMaterial3Api::class)

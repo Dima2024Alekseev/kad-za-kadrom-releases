@@ -2,6 +2,7 @@ package com.example.kadzakadrom.ui.main
 
 import android.app.Activity
 import android.content.Intent
+import android.util.Log
 import android.speech.RecognizerIntent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -30,11 +31,14 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshContainer
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -173,8 +177,8 @@ fun MainScreen(
         }
     }
 
-    // При смене фильтров, сортировки, статуса или поиска всегда отматываем список на самый верх
-    LaunchedEffect(activeStatus, activeType, selectedSort, searchQuery) {
+    // При смене фильтров, сортировки, статуса, поиска или подгрузке свежих рекомендаций всегда отматываем скролл строго на 0
+    LaunchedEffect(activeStatus, activeType, selectedSort, searchQuery, discoverMovies) {
         gridState.scrollToItem(0)
     }
 
@@ -192,12 +196,19 @@ fun MainScreen(
         }
     }
 
-    val filteredDiscoverMovies = remember(discoverMovies, activeType, searchQuery, selectedSort) {
+    val filteredDiscoverMovies = remember(discoverMovies, activeType, searchQuery, selectedSort, allMovies) {
+        val trimmedQuery = searchQuery.trim()
         val filtered = discoverMovies.filter { candidate ->
+            // Исключаем из витрины «Популярное» фильмы и сериалы, уже добавленные в коллекцию
+            val isAlreadyInCollection = allMovies.any { saved ->
+                !saved.isTrash && (saved.id == candidate.id || saved.title.equals(candidate.title, ignoreCase = true))
+            }
+            if (isAlreadyInCollection) return@filter false
+
             val matchType = activeType == "all" || candidate.type == activeType
-            val matchQuery = searchQuery.isBlank() ||
-                    candidate.title.contains(searchQuery, ignoreCase = true) ||
-                    candidate.genre.contains(searchQuery, ignoreCase = true)
+            val matchQuery = trimmedQuery.isBlank() ||
+                    candidate.title.contains(trimmedQuery, ignoreCase = true) ||
+                    candidate.genre.contains(trimmedQuery, ignoreCase = true)
             matchType && matchQuery
         }
         when (selectedSort) {
@@ -209,20 +220,20 @@ fun MainScreen(
     }
 
     val movies = remember(allMovies, activeStatus, activeType, searchQuery, selectedSort) {
+        val trimmedQuery = searchQuery.trim()
         val filtered = allMovies.filter { movie ->
             val matchStatus = if (activeStatus == "trash") movie.isTrash else (!movie.isTrash && movie.status == activeStatus)
             val matchType = activeType == "all" || movie.type == activeType
-            val matchQuery = searchQuery.isBlank() ||
-                    movie.title.contains(searchQuery, ignoreCase = true) ||
-                    movie.genre.contains(searchQuery, ignoreCase = true)
+            val matchQuery = trimmedQuery.isBlank() ||
+                    movie.title.contains(trimmedQuery, ignoreCase = true) ||
+                    movie.genre.contains(trimmedQuery, ignoreCase = true)
             matchStatus && matchType && matchQuery
         }
         when (selectedSort) {
-            SortOption.DEFAULT -> filtered
+            SortOption.DEFAULT, SortOption.DATE_DESC -> filtered.sortedByDescending { it.dateAdded.toLongOrNull() ?: 0L }
             SortOption.RATING_DESC -> filtered.sortedByDescending { it.rating }
             SortOption.TITLE_ASC -> filtered.sortedBy { it.title.lowercase() }
             SortOption.YEAR_DESC -> filtered.sortedByDescending { it.year.toIntOrNull() ?: 0 }
-            SortOption.DATE_DESC -> filtered.sortedByDescending { it.dateAdded.toLongOrNull() ?: 0L }
         }
     }
 
@@ -556,14 +567,33 @@ fun MainScreen(
                         selectedMovieIds = emptySet()
                     },
                     onOpenRandomizer = { showRandomizerDialog = true },
+                    onRefresh = {
+                        scope.launch {
+                            gridState.scrollToItem(0)
+                            viewModel.loadDiscoverItems(activeType)
+                        }
+                    },
                     onThemeModeChange = onThemeModeChange
                 )
             }
         ) { paddingValues ->
+            val pullToRefreshState = rememberPullToRefreshState()
+
+            if (pullToRefreshState.isRefreshing) {
+                LaunchedEffect(true) {
+                    if (activeStatus == "discover") {
+                        viewModel.loadDiscoverItems(activeType)
+                        gridState.scrollToItem(0)
+                    }
+                    pullToRefreshState.endRefresh()
+                }
+            }
+
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(paddingValues)
+                    .nestedScroll(pullToRefreshState.nestedScrollConnection)
             ) {
                 Column(
                     modifier = Modifier
@@ -664,20 +694,39 @@ fun MainScreen(
                                         isInWatched = isInWatched,
                                         isInWant = isInWant,
                                         onClick = {
-                                            val entity = MovieEntity(
-                                                id = candidate.id,
-                                                title = candidate.title,
-                                                type = candidate.type,
-                                                status = if (isInWatched) "watched" else if (isInWant) "want" else "want",
-                                                rating = candidate.rating,
-                                                comment = candidate.description,
-                                                image = candidate.poster,
-                                                year = candidate.year,
-                                                genre = candidate.genre,
-                                                dateAdded = "",
-                                                isTrash = false
-                                            )
-                                            selectedMovieForDetails = entity
+                                            scope.launch {
+                                                var entity = MovieEntity(
+                                                    id = candidate.id,
+                                                    title = candidate.title,
+                                                    type = candidate.type,
+                                                    status = if (isInWatched) "watched" else if (isInWant) "want" else "want",
+                                                    rating = candidate.rating,
+                                                    comment = candidate.description,
+                                                    image = candidate.poster,
+                                                    year = candidate.year,
+                                                    genre = candidate.genre,
+                                                    dateAdded = "",
+                                                    isTrash = false,
+                                                    country = candidate.country,
+                                                    seasonsInfo = candidate.seasonsInfo
+                                                )
+
+                                                if (entity.country.isBlank() || (entity.type == "series" && entity.seasonsInfo.isBlank())) {
+                                                    try {
+                                                        val details = viewModel.fetchCandidateDetails(entity.id, entity.type)
+                                                        if (details != null) {
+                                                            entity = entity.copy(
+                                                                country = details.country.ifBlank { entity.country },
+                                                                seasonsInfo = details.seasonsInfo.ifBlank { entity.seasonsInfo },
+                                                                comment = details.description.ifBlank { entity.comment }
+                                                            )
+                                                        }
+                                                    } catch (e: Exception) {
+                                                        Log.e("KAD_DEBUG", "Error pre-fetching candidate details", e)
+                                                    }
+                                                }
+                                                selectedMovieForDetails = entity
+                                            }
                                         },
                                         onAddToWatched = {
                                             viewModel.addCandidateToCollection(candidate, "watched")
@@ -728,7 +777,25 @@ fun MainScreen(
                                             }
                                             if (selectedMovieIds.isEmpty()) isSelectionMode = false
                                         } else {
-                                            selectedMovieForDetails = movie
+                                            scope.launch {
+                                                var fullMovie = movie
+                                                if (fullMovie.country.isBlank() || (fullMovie.type == "series" && fullMovie.seasonsInfo.isBlank())) {
+                                                    try {
+                                                        val details = viewModel.fetchCandidateDetails(fullMovie.id, fullMovie.type)
+                                                        if (details != null) {
+                                                            fullMovie = fullMovie.copy(
+                                                                country = details.country.ifBlank { fullMovie.country },
+                                                                seasonsInfo = details.seasonsInfo.ifBlank { fullMovie.seasonsInfo },
+                                                                comment = details.description.ifBlank { fullMovie.comment }
+                                                            )
+                                                            viewModel.addOrUpdateMovie(fullMovie)
+                                                        }
+                                                    } catch (e: Exception) {
+                                                        Log.e("KAD_DEBUG", "Error pre-fetching details for movie ${fullMovie.id}", e)
+                                                    }
+                                                }
+                                                selectedMovieForDetails = fullMovie
+                                            }
                                         }
                                     },
                                     onMovieLongClick = {
@@ -739,7 +806,12 @@ fun MainScreen(
                                     },
                                     onToggleStatus = {
                                         val targetStatus = if (movie.status == "watched") "want" else "watched"
-                                        viewModel.addOrUpdateMovie(movie.copy(status = targetStatus))
+                                        viewModel.addOrUpdateMovie(
+                                            movie.copy(
+                                                status = targetStatus,
+                                                dateAdded = System.currentTimeMillis().toString()
+                                            )
+                                        )
                                         val msg = if (targetStatus == "watched") "Перемещено в «Просмотрено»: ${movie.title}" else "Перемещено в «Буду смотреть»: ${movie.title}"
                                         android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
                                     },
@@ -750,6 +822,13 @@ fun MainScreen(
                             }
                         }
                     }
+                }
+
+                if (activeStatus == "discover") {
+                    PullToRefreshContainer(
+                        state = pullToRefreshState,
+                        modifier = Modifier.align(Alignment.TopCenter)
+                    )
                 }
             }
         }
@@ -828,8 +907,15 @@ fun MainScreen(
     }
 
     selectedMovieForDetails?.let { movie ->
+        val isDiscover = activeStatus == "discover"
+        val isInWatched = watchedMovies.any { it.title.equals(movie.title, ignoreCase = true) }
+        val isInWant = wantMovies.any { it.title.equals(movie.title, ignoreCase = true) }
+
         MovieDetailsDialog(
             movie = movie,
+            isDiscoverMode = isDiscover,
+            isInWatched = isInWatched,
+            isInWant = isInWant,
             onDismiss = { selectedMovieForDetails = null },
             onEdit = {
                 editingMovie = movie
@@ -837,6 +923,40 @@ fun MainScreen(
             },
             onMoveToTrash = {
                 viewModel.moveToTrash(movie.id)
+                selectedMovieForDetails = null
+            },
+            onAddToWatched = {
+                val candidate = CinemetaCandidate(
+                    id = movie.id,
+                    title = movie.title,
+                    type = movie.type,
+                    year = movie.year,
+                    poster = movie.image,
+                    genre = movie.genre,
+                    rating = movie.rating,
+                    description = movie.comment,
+                    country = movie.country,
+                    seasonsInfo = movie.seasonsInfo
+                )
+                viewModel.addCandidateToCollection(candidate, "watched")
+                android.widget.Toast.makeText(context, "Добавлено в «Просмотрено»: ${movie.title}", android.widget.Toast.LENGTH_SHORT).show()
+                selectedMovieForDetails = null
+            },
+            onAddToWant = {
+                val candidate = CinemetaCandidate(
+                    id = movie.id,
+                    title = movie.title,
+                    type = movie.type,
+                    year = movie.year,
+                    poster = movie.image,
+                    genre = movie.genre,
+                    rating = movie.rating,
+                    description = movie.comment,
+                    country = movie.country,
+                    seasonsInfo = movie.seasonsInfo
+                )
+                viewModel.addCandidateToCollection(candidate, "want")
+                android.widget.Toast.makeText(context, "Добавлено в «Буду смотреть»: ${movie.title}", android.widget.Toast.LENGTH_SHORT).show()
                 selectedMovieForDetails = null
             }
         )

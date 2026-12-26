@@ -35,15 +35,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun loadDiscoverItems(type: String = activeType.value) {
-        currentDiscoverPage = 1
         viewModelScope.launch {
             isDiscoverLoading.value = true
             try {
-                val list1 = searchRepository.fetchPopularDiscoverPage(type, 1)
-                val list2 = searchRepository.fetchPopularDiscoverPage(type, 2)
-                val combined = (list1 + list2).distinctBy { "${it.type}_${it.id}" }
+                // Выбираем случайные страницы TMDB (1..5) для разного порядка при каждом открытии
+                val page1 = (1..5).random()
+                var page2 = (1..5).random()
+                if (page2 == page1) page2 = if (page1 < 5) page1 + 1 else 1
+
+                val list1 = searchRepository.fetchPopularDiscoverPage(type, page1)
+                val list2 = searchRepository.fetchPopularDiscoverPage(type, page2)
+
+                val combined = (list1 + list2)
+                    .distinctBy { "${it.type}_${it.id}" }
+                    .shuffled()
+
                 discoverMovies.value = combined
-                currentDiscoverPage = 2
+                currentDiscoverPage = maxOf(page1, page2)
             } catch (e: Exception) {
                 Log.e("KAD_DEBUG", "Error loading discover items", e)
             } finally {
@@ -89,8 +97,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 image = candidate.poster,
                 year = candidate.year,
                 genre = candidate.genre,
-                dateAdded = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date()),
-                isTrash = false
+                dateAdded = System.currentTimeMillis().toString(),
+                isTrash = false,
+                country = candidate.country
             )
             repository.saveMovie(entity)
         }
@@ -146,6 +155,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 isDiscoverLoading.value = false
             }
         }
+    }
+
+    suspend fun fetchCandidateDetails(id: String, type: String): CinemetaCandidate? {
+        return searchRepository.fetchMovieDetails(id, type)
     }
 
     fun addOrUpdateMovie(movie: MovieEntity) {

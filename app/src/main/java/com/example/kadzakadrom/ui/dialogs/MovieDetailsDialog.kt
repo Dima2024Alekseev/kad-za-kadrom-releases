@@ -8,15 +8,21 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.*
+import android.util.Log
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,6 +44,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import com.example.kadzakadrom.data.local.MovieEntity
+import com.example.kadzakadrom.data.remote.MovieSearchRepository
 import com.example.kadzakadrom.data.remote.getSafePosterUrl
 import com.example.kadzakadrom.ui.components.shimmerLoading
 
@@ -45,11 +52,33 @@ import com.example.kadzakadrom.ui.components.shimmerLoading
 @Composable
 fun MovieDetailsDialog(
     movie: MovieEntity,
+    isDiscoverMode: Boolean = false,
+    isInWatched: Boolean = false,
+    isInWant: Boolean = false,
     onDismiss: () -> Unit,
-    onEdit: () -> Unit,
-    onMoveToTrash: () -> Unit
+    onEdit: () -> Unit = {},
+    onMoveToTrash: () -> Unit = {},
+    onAddToWatched: () -> Unit = {},
+    onAddToWant: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val searchRepository = remember(context) { MovieSearchRepository(context) }
+    var liveCountry by remember(movie.id, movie.country) { mutableStateOf(movie.country) }
+    var liveSeasonsInfo by remember(movie.id, movie.seasonsInfo) { mutableStateOf(movie.seasonsInfo) }
+
+    LaunchedEffect(movie.id) {
+        if (liveCountry.isBlank() || (movie.type == "series" && liveSeasonsInfo.isBlank())) {
+            try {
+                val details = searchRepository.fetchMovieDetails(movie.id, movie.type)
+                if (details != null) {
+                    if (details.country.isNotBlank()) liveCountry = details.country
+                    if (details.seasonsInfo.isNotBlank()) liveSeasonsInfo = details.seasonsInfo
+                }
+            } catch (e: Exception) {
+                Log.e("KAD_DEBUG", "Error fetching country or seasons details", e)
+            }
+        }
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -237,6 +266,44 @@ fun MovieDetailsDialog(
                             )
                         }
 
+                        if (liveCountry.isNotBlank()) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Public,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "Страна: $liveCountry",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        if (movie.type == "series" && liveSeasonsInfo.isNotBlank()) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Tv,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "Сезоны: $liveSeasonsInfo",
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+
                         if (movie.comment.isNotBlank()) {
                             Divider(color = MaterialTheme.colorScheme.outlineVariant)
                             Text(
@@ -254,57 +321,106 @@ fun MovieDetailsDialog(
                         Divider(color = MaterialTheme.colorScheme.outlineVariant)
 
                         // Кнопки действий
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            OutlinedButton(
-                                onClick = {
-                                    val query = "${movie.title} ${movie.year}".trim()
-                                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=${Uri.encode(query)}"))
-                                    context.startActivity(intent)
-                                },
-                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
-                                modifier = Modifier.weight(1f)
+                        if (isDiscoverMode) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = "Поиск в сети",
-                                    maxLines = 1,
-                                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp)
-                                )
+                                Button(
+                                    onClick = {
+                                        onAddToWatched()
+                                        onDismiss()
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        imageVector = if (isInWatched) Icons.Default.CheckCircle else Icons.Default.Check,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = if (isInWatched) "В просмотренном" else "В «Просмотрено»",
+                                        maxLines = 1,
+                                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp)
+                                    )
+                                }
+
+                                OutlinedButton(
+                                    onClick = {
+                                        onAddToWant()
+                                        onDismiss()
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        imageVector = if (isInWant) Icons.Default.CheckCircle else Icons.Default.Bookmark,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = if (isInWant) "В «Буду смотреть»" else "В «Буду смотреть»",
+                                        maxLines = 1,
+                                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp)
+                                    )
+                                }
+                            }
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = {
+                                        val query = "${movie.title} ${movie.year}".trim()
+                                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=${Uri.encode(query)}"))
+                                        context.startActivity(intent)
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = "Поиск в сети",
+                                        maxLines = 1,
+                                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp)
+                                    )
+                                }
+
+                                Button(
+                                    onClick = {
+                                        onDismiss()
+                                        onEdit()
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = "Редактировать",
+                                        maxLines = 1,
+                                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp)
+                                    )
+                                }
                             }
 
-                            Button(
+                            TextButton(
                                 onClick = {
                                     onDismiss()
-                                    onEdit()
+                                    onMoveToTrash()
                                 },
-                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
-                                modifier = Modifier.weight(1f)
+                                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = "Редактировать",
-                                    maxLines = 1,
-                                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp)
-                                )
+                                Text("Переместить в корзину")
                             }
-                        }
-
-                        TextButton(
-                            onClick = {
-                                onDismiss()
-                                onMoveToTrash()
-                            },
-                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Переместить в корзину")
                         }
                     }
                 }

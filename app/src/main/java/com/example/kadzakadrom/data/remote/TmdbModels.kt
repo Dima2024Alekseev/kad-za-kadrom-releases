@@ -22,6 +22,8 @@ data class TmdbItemDto(
     @SerializedName("poster_path") val posterPath: String? = null,
     @SerializedName("vote_average") val voteAverageRaw: JsonElement? = null,
     @SerializedName("overview") val overview: String? = null,
+    @SerializedName("original_language") val originalLanguage: String? = null,
+    @SerializedName("origin_country") val originCountry: List<String>? = emptyList(),
     @SerializedName("genre_ids") val genreIds: List<Int>? = emptyList()
 ) {
     val voteAverage: Float
@@ -53,6 +55,11 @@ data class TmdbDetailsDto(
     @SerializedName("poster_path") val posterPath: String? = null,
     @SerializedName("vote_average") val voteAverageRaw: JsonElement? = null,
     @SerializedName("overview") val overview: String? = null,
+    @SerializedName("number_of_seasons") val numberOfSeasons: Int? = null,
+    @SerializedName("number_of_episodes") val numberOfEpisodes: Int? = null,
+    @SerializedName("seasons") val seasons: List<TmdbSeasonDto>? = emptyList(),
+    @SerializedName("origin_country") val originCountry: List<String>? = emptyList(),
+    @SerializedName("production_countries") val productionCountries: List<TmdbCountryDto>? = emptyList(),
     @SerializedName("genres") val genres: List<TmdbGenreDto>? = emptyList()
 ) {
     val voteAverage: Float
@@ -77,3 +84,24 @@ data class TmdbGenreDto(
     @SerializedName("id") val id: Int = 0,
     @SerializedName("name") val name: String? = null
 )
+
+data class TmdbCountryDto(
+    @SerializedName("iso_3166_1") val iso: String? = null,
+    @SerializedName("name") val name: String? = null
+)
+
+data class TmdbSeasonDto(
+    @SerializedName("id") val id: Int = 0,
+    @SerializedName("name") val name: String? = null,
+    @SerializedName("season_number") val seasonNumber: Int = 0,
+    @SerializedName("episode_count") val episodeCount: Int = 0,
+    @SerializedName("air_date") val airDate: String? = null,
+    @SerializedName("poster_path") val posterPath: String? = null,
+    @SerializedName("overview") val overview: String? = null
+) {
+    val airYear: String
+        get() {
+            val dateStr = airDate.orEmpty()
+            return if (dateStr.length >= 4) dateStr.take(4) else ""
+        }
+}

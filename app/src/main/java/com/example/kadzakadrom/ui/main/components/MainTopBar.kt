@@ -35,6 +35,7 @@ fun MainTopBar(
     onDeleteSelected: () -> Unit,
     onMoveSelectedToTrash: () -> Unit,
     onOpenRandomizer: () -> Unit,
+    onRefresh: () -> Unit = {},
     onThemeModeChange: (String) -> Unit
 ) {
     TopAppBar(
@@ -81,6 +82,11 @@ fun MainTopBar(
                     }
                 }
             } else {
+                if (activeStatus == "discover") {
+                    IconButton(onClick = onRefresh) {
+                        Icon(Icons.Default.Refresh, contentDescription = "Обновить подборку", tint = MaterialTheme.colorScheme.primary)
+                    }
+                }
                 if (activeStatus == "want") {
                     IconButton(onClick = onOpenRandomizer) {
                         Icon(Icons.Default.Movie, contentDescription = "Рандомайзер", tint = MaterialTheme.colorScheme.primary)

@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import com.example.kadzakadrom.BuildConfig
 import com.example.kadzakadrom.ui.dialogs.CinemetaCandidate
+import com.example.kadzakadrom.utils.CountryUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Cache
@@ -126,34 +127,54 @@ class MovieSearchRepository(context: Context) {
         return "https://image.tmdb.org/t/p/w500$posterPath"
     }
 
-    suspend fun searchMovieOrSeries(query: String, selectedType: String = "movie"): List<CinemetaCandidate> = withContext(Dispatchers.IO) {
-        val trimmedQuery = query.trim()
-        if (trimmedQuery.isBlank()) return@withContext emptyList()
+    private fun resolveCountryFormatted(item: TmdbItemDto): String {
+        val originCodes = item.originCountry?.map { it.uppercase().trim() }?.filter { it.isNotBlank() } ?: emptyList()
+        if (originCodes.isNotEmpty()) {
+            return CountryUtils.formatCountriesWithFlags(originCodes)
+        }
+        val lang = item.originalLanguage?.lowercase()?.trim().orEmpty()
+        if (lang.isBlank()) return ""
+        val fallbackIso = when (lang) {
+            "en" -> "US"
+            "ru" -> "RU"
+            "ja" -> "JP"
+            "ko" -> "KR"
+            "zh" -> "CN"
+            "fr" -> "FR"
+            "de" -> "DE"
+            "es" -> "ES"
+            "it" -> "IT"
+            else -> lang.uppercase()
+        }
+        return CountryUtils.formatCountriesWithFlags(listOf(fallbackIso))
+    }
 
-        Log.d("KAD_DEBUG", "TMDB search query='$trimmedQuery', selectedType='$selectedType'")
-
-        try {
+    private suspend fun executeSearchQuery(queryText: String, selectedType: String): List<CinemetaCandidate> {
+        return try {
             val response = if (selectedType == "series") {
-                api.searchTv(query = trimmedQuery, language = "ru-RU")
+                api.searchTv(query = queryText, language = "ru-RU")
+            } else if (selectedType == "movie") {
+                api.searchMovies(query = queryText, language = "ru-RU")
             } else {
-                api.searchMovies(query = trimmedQuery, language = "ru-RU")
+                api.searchMulti(query = queryText, language = "ru-RU")
             }
             val items = response.results ?: emptyList()
             val candidates = mutableListOf<CinemetaCandidate>()
 
             for (item in items) {
                 val idStr = item.id.toString()
-                if (idStr == "0") continue
+                if (idStr == "0" || candidates.any { it.id == idStr }) continue
 
                 val title = item.displayTitle
                 if (title.isBlank()) continue
 
-                val type = if (item.mediaType == "tv" || selectedType == "series") "series" else "movie"
+                val type = if (item.mediaType == "tv" || (selectedType == "series" && item.mediaType == null)) "series" else "movie"
                 val year = item.releaseYear
                 val poster = buildPosterUrl(item.posterPath)
                 val genreNames = item.genreIds?.mapNotNull { genreMap[it] } ?: emptyList()
                 val rating = item.voteAverage
                 val description = item.overview.orEmpty()
+                val countryFormatted = resolveCountryFormatted(item)
 
                 candidates.add(
                     CinemetaCandidate(
@@ -164,14 +185,15 @@ class MovieSearchRepository(context: Context) {
                         poster = poster,
                         genre = genreNames.joinToString(", "),
                         rating = rating,
-                        description = description
+                        description = description,
+                        country = countryFormatted
                     )
                 )
             }
 
-            if (candidates.size < 3) {
+            if (candidates.size < 5) {
                 try {
-                    val multiResponse = api.searchMulti(query = trimmedQuery, language = "ru-RU")
+                    val multiResponse = api.searchMulti(query = queryText, language = "ru-RU")
                     val multiItems = multiResponse.results ?: emptyList()
                     for (item in multiItems) {
                         if (item.mediaType != "movie" && item.mediaType != "tv") continue
@@ -187,6 +209,7 @@ class MovieSearchRepository(context: Context) {
                         val genreNames = item.genreIds?.mapNotNull { genreMap[it] } ?: emptyList()
                         val rating = item.voteAverage
                         val description = item.overview.orEmpty()
+                        val countryFormatted = resolveCountryFormatted(item)
 
                         candidates.add(
                             CinemetaCandidate(
@@ -197,7 +220,8 @@ class MovieSearchRepository(context: Context) {
                                 poster = poster,
                                 genre = genreNames.joinToString(", "),
                                 rating = rating,
-                                description = description
+                                description = description,
+                                country = countryFormatted
                             )
                         )
                     }
@@ -207,16 +231,54 @@ class MovieSearchRepository(context: Context) {
                 }
             }
 
-            val primary = candidates.filter { it.type == selectedType }
-            val secondary = candidates.filter { it.type != selectedType }
-            val result = (primary + secondary).take(8)
-            Log.d("KAD_DEBUG", "TMDB search final candidates count: ${result.size}")
-            result
+            candidates
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
-            Log.e("KAD_DEBUG", "TMDB search error for '$trimmedQuery'", e)
+            Log.e("KAD_DEBUG", "TMDB executeSearchQuery error for '$queryText'", e)
             emptyList()
         }
+    }
+
+    suspend fun searchMovieOrSeries(query: String, selectedType: String = "movie"): List<CinemetaCandidate> = withContext(Dispatchers.IO) {
+        val trimmedQuery = query.trim()
+        if (trimmedQuery.isBlank()) return@withContext emptyList()
+
+        Log.d("KAD_DEBUG", "TMDB search query='$trimmedQuery', selectedType='$selectedType'")
+
+        var candidates = executeSearchQuery(trimmedQuery, selectedType)
+
+        // 1. Умный фоллбэк: замена 'ё' -> 'е' и типичных опечаток вроде 'воины' -> 'войны'
+        if (candidates.isEmpty()) {
+            val normalized = trimmedQuery
+                .replace("ё", "е")
+                .replace("Ё", "Е")
+                .replace("воины", "войны")
+                .replace("Воины", "Войны")
+            if (normalized != trimmedQuery) {
+                Log.d("KAD_DEBUG", "Retrying search with normalized query: '$normalized'")
+                candidates = executeSearchQuery(normalized, selectedType)
+            }
+        }
+
+        // 2. Если все еще пусто, пробуем поиск по первому ключевому слову длиннее 3 символов
+        if (candidates.isEmpty() && trimmedQuery.contains(" ")) {
+            val firstSignificantWord = trimmedQuery.split("\\s+".toRegex()).maxByOrNull { it.length }
+            if (!firstSignificantWord.isNullOrBlank() && firstSignificantWord.length >= 4) {
+                Log.d("KAD_DEBUG", "Retrying search with significant word: '$firstSignificantWord'")
+                candidates = executeSearchQuery(firstSignificantWord, selectedType)
+            }
+        }
+
+        val result = if (selectedType == "all") {
+            candidates
+        } else {
+            val primary = candidates.filter { it.type == selectedType }
+            val secondary = candidates.filter { it.type != selectedType }
+            primary + secondary
+        }
+
+        Log.d("KAD_DEBUG", "TMDB search final candidates count: ${result.size}")
+        result.take(24)
     }
 
     suspend fun fetchMovieDetails(filmId: String, type: String = "movie"): CinemetaCandidate? = withContext(Dispatchers.IO) {
@@ -244,15 +306,35 @@ class MovieSearchRepository(context: Context) {
             val rating = details.voteAverage
             val description = details.overview.orEmpty()
 
+            val isTvSeries = type == "series" || details.name != null
+            val numSeasons = details.numberOfSeasons ?: details.seasons?.filter { it.seasonNumber > 0 }?.size ?: 0
+            val numEpisodes = details.numberOfEpisodes ?: 0
+
+            val seasonsFormatted = if (isTvSeries && numSeasons > 0) {
+                if (numEpisodes > 0) {
+                    "$numSeasons ${getSeasonsWord(numSeasons)} ($numEpisodes ${getEpisodesWord(numEpisodes)})"
+                } else {
+                    "$numSeasons ${getSeasonsWord(numSeasons)}"
+                }
+            } else ""
+
+            val originCodes = details.productionCountries?.mapNotNull { it.iso?.uppercase()?.trim() }?.filter { it.isNotBlank() }
+                ?.ifEmpty { details.originCountry?.map { it.uppercase().trim() } }
+                ?: details.originCountry?.map { it.uppercase().trim() }
+                ?: emptyList()
+            val countryFormatted = CountryUtils.formatCountriesWithFlags(originCodes)
+
             CinemetaCandidate(
                 id = filmId,
                 title = title,
-                type = if (details.name != null && details.title == null) "series" else "movie",
+                type = if (isTvSeries) "series" else "movie",
                 year = year,
                 poster = poster,
                 genre = genresList.joinToString(", "),
                 rating = rating,
-                description = description
+                description = description,
+                country = countryFormatted,
+                seasonsInfo = seasonsFormatted
             )
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
@@ -272,12 +354,17 @@ class MovieSearchRepository(context: Context) {
                     val res = api.getPopularMovies(language = "ru-RU", page = page)
                     val items = res.results ?: emptyList()
                     for (item in items) {
+                        val lang = item.originalLanguage?.lowercase()?.trim().orEmpty()
+                        if (lang.isNotBlank() && lang != "ru" && lang != "en") continue
+
                         val idStr = item.id.toString()
                         if (idStr == "0" || moviesList.any { it.id == idStr }) continue
                         val title = item.displayTitle
                         if (title.isBlank()) continue
                         val poster = buildPosterUrl(item.posterPath)
                         val genreNames = item.genreIds?.mapNotNull { genreMap[it] } ?: emptyList()
+                        val countryFormatted = resolveCountryFormatted(item)
+
                         moviesList.add(
                             CinemetaCandidate(
                                 id = idStr,
@@ -287,7 +374,8 @@ class MovieSearchRepository(context: Context) {
                                 poster = poster,
                                 genre = genreNames.joinToString(", "),
                                 rating = item.voteAverage,
-                                description = item.overview.orEmpty()
+                                description = item.overview.orEmpty(),
+                                country = countryFormatted
                             )
                         )
                     }
@@ -301,12 +389,17 @@ class MovieSearchRepository(context: Context) {
                     val res = api.getPopularTv(language = "ru-RU", page = page)
                     val items = res.results ?: emptyList()
                     for (item in items) {
+                        val lang = item.originalLanguage?.lowercase()?.trim().orEmpty()
+                        if (lang.isNotBlank() && lang != "ru" && lang != "en") continue
+
                         val idStr = item.id.toString()
                         if (idStr == "0" || seriesList.any { it.id == idStr }) continue
                         val title = item.displayTitle
                         if (title.isBlank()) continue
                         val poster = buildPosterUrl(item.posterPath)
                         val genreNames = item.genreIds?.mapNotNull { genreMap[it] } ?: emptyList()
+                        val countryFormatted = resolveCountryFormatted(item)
+
                         seriesList.add(
                             CinemetaCandidate(
                                 id = idStr,
@@ -316,7 +409,8 @@ class MovieSearchRepository(context: Context) {
                                 poster = poster,
                                 genre = genreNames.joinToString(", "),
                                 rating = item.voteAverage,
-                                description = item.overview.orEmpty()
+                                description = item.overview.orEmpty(),
+                                country = countryFormatted
                             )
                         )
                     }
@@ -345,6 +439,28 @@ class MovieSearchRepository(context: Context) {
             Log.e("KAD_DEBUG", "fetchPopularDiscoverPage error", e)
             emptyList()
         }
+    }
+}
+
+fun getSeasonsWord(count: Int): String {
+    val rem100 = count % 100
+    val rem10 = count % 10
+    if (rem100 in 11..19) return "сезонов"
+    return when (rem10) {
+        1 -> "сезон"
+        2, 3, 4 -> "сезона"
+        else -> "сезонов"
+    }
+}
+
+fun getEpisodesWord(count: Int): String {
+    val rem100 = count % 100
+    val rem10 = count % 10
+    if (rem100 in 11..19) return "серий"
+    return when (rem10) {
+        1 -> "серия"
+        2, 3, 4 -> "серии"
+        else -> "серий"
     }
 }
 

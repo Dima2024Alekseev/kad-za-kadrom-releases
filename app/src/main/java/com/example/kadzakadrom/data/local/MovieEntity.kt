@@ -17,5 +17,7 @@ data class MovieEntity(
     val year: String,
     val genre: String,
     val dateAdded: String,
-    val isTrash: Boolean = false
+    val isTrash: Boolean = false,
+    val country: String = "",
+    val seasonsInfo: String = ""
 )
