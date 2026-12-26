@@ -208,11 +208,22 @@ fun AddEditMovieDialog(
                             existing.type == type
                         }
 
+                        val finalStatus = if (status == "watched" && com.example.kadzakadrom.utils.isUpcomingRelease(year)) {
+                            android.widget.Toast.makeText(
+                                context,
+                                "Фильм ещё не вышел! Статус изменён на «Буду смотреть».",
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                            "want"
+                        } else {
+                            status
+                        }
+
                         val movie = MovieEntity(
                             id = initialMovie?.id ?: trashedItem?.id ?: UUID.randomUUID().toString(),
                             title = trimmedTitle,
                             type = type,
-                            status = status,
+                            status = finalStatus,
                             rating = rating.replace(',', '.').toFloatOrNull() ?: 0f,
                             comment = comment,
                             image = imageUri,

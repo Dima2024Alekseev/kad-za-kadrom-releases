@@ -1,5 +1,7 @@
 package com.example.kadzakadrom.ui.main.components
 
+import androidx.compose.animation.*
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,6 +40,14 @@ fun MainTopBar(
     onRefresh: () -> Unit = {},
     onThemeModeChange: (String) -> Unit
 ) {
+    val pageTitle = when (activeStatus) {
+        "discover" -> "Главная"
+        "watched" -> "Просмотрено"
+        "want" -> "Буду смотреть"
+        "trash" -> "Корзина"
+        else -> "Кадр за кадром"
+    }
+
     TopAppBar(
         title = {
             if (isSelectionMode) {
@@ -52,7 +62,16 @@ fun MainTopBar(
                             .clip(RoundedCornerShape(8.dp))
                     )
                     Spacer(modifier = Modifier.width(10.dp))
-                    Text("Кадр за кадром", style = MaterialTheme.typography.titleLarge)
+                    AnimatedContent(
+                        targetState = pageTitle,
+                        transitionSpec = {
+                            (fadeIn(animationSpec = tween(220)) + slideInVertically { height -> height / 2 })
+                                .togetherWith(fadeOut(animationSpec = tween(180)) + slideOutVertically { height -> -height / 2 })
+                        },
+                        label = "topBarTitleTransition"
+                    ) { targetTitle ->
+                        Text(targetTitle, style = MaterialTheme.typography.titleLarge)
+                    }
                 }
             }
         },

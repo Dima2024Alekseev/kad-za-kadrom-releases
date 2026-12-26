@@ -26,6 +26,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -33,6 +34,8 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.kadzakadrom.data.local.MovieEntity
 import com.example.kadzakadrom.data.remote.getSafePosterUrl
+import com.example.kadzakadrom.utils.isUpcomingRelease
+import androidx.compose.material.icons.filled.Schedule
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -78,7 +81,7 @@ fun MovieCardItem(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(0.75f)
+                    .aspectRatio(0.67f)
             ) {
                 if (isSkeletonVisible) {
                     Box(
@@ -180,47 +183,82 @@ fun MovieCardItem(
                         }
                     }
                 } else if (!movie.isTrash) {
-                    IconButton(
-                        onClick = onToggleStatus,
+                    val isUpcoming = isUpcomingRelease(movie.year)
+                    val context = LocalContext.current
+                    AnimatedActionButton(
+                        onClick = {
+                            if (isUpcoming && movie.status != "watched") {
+                                android.widget.Toast.makeText(context, "Фильм ещё не вышел! Добавление только в «Буду смотреть».", android.widget.Toast.LENGTH_SHORT).show()
+                            } else {
+                                onToggleStatus()
+                            }
+                        },
+                        isActive = movie.status == "watched",
+                        icon = if (movie.status == "watched") Icons.Default.CheckCircle else Icons.Default.Check,
+                        contentDescription = if (movie.status == "watched") "Просмотрено" else "Отметить просмотренным",
                         modifier = Modifier
                             .padding(6.dp)
                             .size(30.dp)
-                            .background(
-                                color = if (movie.status == "watched") MaterialTheme.colorScheme.primary else Color.Black.copy(alpha = 0.55f),
-                                shape = CircleShape
-                            )
                             .align(Alignment.TopEnd)
-                    ) {
-                        Icon(
-                            imageVector = if (movie.status == "watched") Icons.Default.CheckCircle else Icons.Default.Check,
-                            contentDescription = if (movie.status == "watched") "Просмотрено" else "Отметить просмотренным",
-                            tint = if (movie.status == "watched") MaterialTheme.colorScheme.onPrimary else Color.White,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-
-                // Бейдж типа: Фильм / Сериал
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f),
-                    modifier = Modifier
-                        .padding(8.dp)
-                        .align(Alignment.TopStart)
-                ) {
-                    Text(
-                        text = if (movie.type == "series") "Сериал" else "Фильм",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
                     )
                 }
 
-                // Бейдж рейтинга
-                if (movie.rating > 0f) {
+                // Бейджи типа (Фильм/Сериал) и «Скоро» для анонсов
+                Row(
+                    modifier = Modifier
+                        .padding(8.dp)
+                        .align(Alignment.TopStart),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     Surface(
                         shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f)
+                    ) {
+                        Text(
+                            text = if (movie.type == "series") "Сериал" else "Фильм",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                        )
+                    }
+
+                    if (isUpcomingRelease(movie.year)) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = Color(0xFF7E57C2)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Schedule,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(11.dp)
+                                )
+                                Spacer(modifier = Modifier.width(3.dp))
+                                Text(
+                                    text = "Скоро",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                                    color = Color.White
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Бейдж рейтинга с динамической цветной подсветкой
+                if (movie.rating > 0f) {
+                    val ratingColor = when {
+                        movie.rating >= 7.5f -> Color(0xFF2E7D32) // Изумрудно-зеленый
+                        movie.rating >= 6.0f -> Color(0xFFE65100) // Теплый оранжевый
+                        else -> Color(0xFFC62828) // Красный для оценки ниже 6.0
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = ratingColor,
                         modifier = Modifier
                             .padding(8.dp)
                             .align(Alignment.BottomStart)
@@ -232,14 +270,14 @@ fun MovieCardItem(
                             Icon(
                                 imageVector = Icons.Default.Star,
                                 contentDescription = null,
-                                tint = Color(0xFFFFB800),
+                                tint = Color(0xFFFFD700),
                                 modifier = Modifier.size(12.dp)
                             )
                             Spacer(modifier = Modifier.width(3.dp))
                             Text(
                                 text = String.format(java.util.Locale.US, "%.1f", movie.rating),
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = Color.White
                             )
                         }
                     }

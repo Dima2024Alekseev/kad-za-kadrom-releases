@@ -2,6 +2,9 @@ package com.example.kadzakadrom.ui.dialogs
 
 import android.content.Intent
 import android.net.Uri
+import android.util.Log
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -16,11 +19,12 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tv
+import com.example.kadzakadrom.utils.isUpcomingRelease
 import androidx.compose.material3.*
-import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -66,6 +70,35 @@ fun MovieDetailsDialog(
     var liveCountry by remember(movie.id, movie.country) { mutableStateOf(movie.country) }
     var liveSeasonsInfo by remember(movie.id, movie.seasonsInfo) { mutableStateOf(movie.seasonsInfo) }
 
+    var isDialogVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        isDialogVisible = true
+    }
+
+    val dialogScale by animateFloatAsState(
+        targetValue = if (isDialogVisible) 1.0f else 0.85f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioLowBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "dialogScale"
+    )
+
+    val dialogAlpha by animateFloatAsState(
+        targetValue = if (isDialogVisible) 1.0f else 0.0f,
+        animationSpec = tween(durationMillis = 240),
+        label = "dialogAlpha"
+    )
+
+    val posterScale by animateFloatAsState(
+        targetValue = if (isDialogVisible) 1.0f else 0.82f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessLow
+        ),
+        label = "posterScale"
+    )
+
     LaunchedEffect(movie.id) {
         if (liveCountry.isBlank() || (movie.type == "series" && liveSeasonsInfo.isBlank())) {
             try {
@@ -87,7 +120,12 @@ fun MovieDetailsDialog(
         Surface(
             modifier = Modifier
                 .fillMaxWidth(0.92f)
-                .fillMaxHeight(0.85f),
+                .fillMaxHeight(0.85f)
+                .graphicsLayer {
+                    scaleX = dialogScale
+                    scaleY = dialogScale
+                    alpha = dialogAlpha
+                },
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 6.dp
@@ -162,7 +200,12 @@ fun MovieDetailsDialog(
                                     isImageLoading = false
                                     isImageError = true
                                 },
-                                modifier = Modifier.fillMaxSize()
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer {
+                                        scaleX = posterScale
+                                        scaleY = posterScale
+                                    }
                             )
                         } else {
                             Box(
@@ -241,19 +284,58 @@ fun MovieDetailsDialog(
                                 )
                             }
 
+                            if (isUpcomingRelease(movie.year)) {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = Color(0xFF7E57C2)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Schedule,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(
+                                            text = "Анонс",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                            color = Color.White
+                                        )
+                                    }
+                                }
+                            }
+
                             if (movie.rating > 0f) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = Icons.Default.Star,
-                                        contentDescription = null,
-                                        tint = Color(0xFFFFB800),
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(
-                                        text = String.format(java.util.Locale.US, "%.1f", movie.rating),
-                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold)
-                                    )
+                                val ratingColor = when {
+                                    movie.rating >= 7.5f -> Color(0xFF2E7D32)
+                                    movie.rating >= 6.0f -> Color(0xFFE65100)
+                                    else -> Color(0xFFC62828)
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = ratingColor
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Star,
+                                            contentDescription = null,
+                                            tint = Color(0xFFFFD700),
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(
+                                            text = String.format(java.util.Locale.US, "%.1f", movie.rating),
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                            color = Color.White
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -326,11 +408,15 @@ fun MovieDetailsDialog(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
+                                val isUpcoming = isUpcomingRelease(movie.year)
                                 Button(
                                     onClick = {
-                                        onAddToWatched()
-                                        onDismiss()
+                                        if (!isUpcoming) {
+                                            onAddToWatched()
+                                            onDismiss()
+                                        }
                                     },
+                                    enabled = !isUpcoming,
                                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
                                     modifier = Modifier.weight(1f)
                                 ) {
@@ -341,7 +427,7 @@ fun MovieDetailsDialog(
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Text(
-                                        text = if (isInWatched) "В просмотренном" else "В «Просмотрено»",
+                                        text = if (isUpcoming) "Ещё не вышел" else if (isInWatched) "В просмотренном" else "В «Просмотрено»",
                                         maxLines = 1,
                                         style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp)
                                     )

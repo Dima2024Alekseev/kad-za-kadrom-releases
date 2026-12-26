@@ -87,11 +87,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun addCandidateToCollection(candidate: CinemetaCandidate, targetStatus: String) {
         viewModelScope.launch {
+            val safeStatus = if (targetStatus == "watched" && com.example.kadzakadrom.utils.isUpcomingRelease(candidate.year)) {
+                "want"
+            } else {
+                targetStatus
+            }
             val entity = MovieEntity(
                 id = candidate.id.ifBlank { UUID.randomUUID().toString() },
                 title = candidate.title,
                 type = candidate.type,
-                status = targetStatus,
+                status = safeStatus,
                 rating = candidate.rating,
                 comment = candidate.description,
                 image = candidate.poster,

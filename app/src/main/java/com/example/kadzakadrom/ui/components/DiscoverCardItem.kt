@@ -1,5 +1,7 @@
 package com.example.kadzakadrom.ui.components
 
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -11,6 +13,7 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.*
@@ -20,6 +23,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -28,6 +33,74 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.kadzakadrom.data.remote.getSafePosterUrl
 import com.example.kadzakadrom.ui.dialogs.CinemetaCandidate
+import com.example.kadzakadrom.utils.isUpcomingRelease
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+@Composable
+fun AnimatedActionButton(
+    onClick: () -> Unit,
+    isActive: Boolean,
+    activeColor: Color = MaterialTheme.colorScheme.primary,
+    inactiveColor: Color = Color.Black.copy(alpha = 0.6f),
+    activeContentColor: Color = MaterialTheme.colorScheme.onPrimary,
+    inactiveContentColor: Color = Color.White,
+    icon: ImageVector,
+    contentDescription: String,
+    modifier: Modifier = Modifier
+) {
+    var isPressed by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.82f else 1.0f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessLow
+        ),
+        label = "buttonScale"
+    )
+
+    val bgColor by animateColorAsState(
+        targetValue = if (isActive) activeColor else inactiveColor,
+        animationSpec = tween(durationMillis = 280),
+        label = "bgColor"
+    )
+
+    Box(
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(CircleShape)
+            .background(color = bgColor)
+            .clickable {
+                scope.launch {
+                    isPressed = true
+                    delay(120)
+                    isPressed = false
+                }
+                onClick()
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        AnimatedContent(
+            targetState = icon,
+            transitionSpec = {
+                (fadeIn(animationSpec = tween(200)) + scaleIn(initialScale = 0.6f, animationSpec = tween(200)))
+                    .togetherWith(fadeOut(animationSpec = tween(140)) + scaleOut(targetScale = 0.6f, animationSpec = tween(140)))
+            },
+            label = "iconTransition"
+        ) { targetIcon ->
+            Icon(
+                imageVector = targetIcon,
+                contentDescription = contentDescription,
+                tint = if (isActive) activeContentColor else inactiveContentColor,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+    }
+}
 
 @Composable
 fun DiscoverCardItem(
@@ -55,7 +128,7 @@ fun DiscoverCardItem(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(0.75f)
+                    .aspectRatio(0.67f)
             ) {
                 if (isSkeletonVisible) {
                     Box(
@@ -129,43 +202,54 @@ fun DiscoverCardItem(
                         )
                 )
 
-                // Быстрая кнопка «+ Добавить в коллекцию»
+                // Быстрая анимационная кнопка «+ Добавить в коллекцию»
                 Box(modifier = Modifier.align(Alignment.TopEnd)) {
-                    IconButton(
+                    AnimatedActionButton(
                         onClick = { showMenu = true },
+                        isActive = isInWatched || isInWant,
+                        icon = when {
+                            isInWatched -> Icons.Default.CheckCircle
+                            isInWant -> Icons.Default.Bookmark
+                            else -> Icons.Default.Add
+                        },
+                        contentDescription = "Добавить в коллекцию",
                         modifier = Modifier
                             .padding(6.dp)
                             .size(32.dp)
-                            .background(
-                                color = if (isInWatched || isInWant) MaterialTheme.colorScheme.primary else Color.Black.copy(alpha = 0.6f),
-                                shape = CircleShape
-                            )
-                    ) {
-                        Icon(
-                            imageVector = when {
-                                isInWatched -> Icons.Default.CheckCircle
-                                isInWant -> Icons.Default.Bookmark
-                                else -> Icons.Default.Add
-                            },
-                            contentDescription = "Добавить в коллекцию",
-                            tint = if (isInWatched || isInWant) MaterialTheme.colorScheme.onPrimary else Color.White,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
+                    )
 
                     DropdownMenu(
                         expanded = showMenu,
                         onDismissRequest = { showMenu = false }
                     ) {
+                        val isUpcoming = isUpcomingRelease(candidate.year)
                         DropdownMenuItem(
-                            text = { Text("В «Просмотрено»") },
+                            text = {
+                                Text(
+                                    if (isUpcoming) "Ещё не вышел (анонс)" else "В «Просмотрено»",
+                                    color = if (isUpcoming) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f) else MaterialTheme.colorScheme.onSurface
+                                )
+                            },
+                            enabled = !isUpcoming,
                             onClick = {
                                 showMenu = false
-                                onAddToWatched()
+                                if (!isUpcoming) {
+                                    onAddToWatched()
+                                }
                             },
-                            leadingIcon = if (isInWatched) {
-                                { Icon(Icons.Default.Check, contentDescription = null) }
-                            } else null
+                            leadingIcon = {
+                                AnimatedContent(targetState = isInWatched, label = "watchedCheck") { watched ->
+                                    if (watched) {
+                                        Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                    } else {
+                                        Icon(
+                                            Icons.Default.Add,
+                                            contentDescription = null,
+                                            tint = if (isUpcoming) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f) else LocalContentColor.current
+                                        )
+                                    }
+                                }
+                            }
                         )
                         DropdownMenuItem(
                             text = { Text("В «Буду смотреть»") },
@@ -173,34 +257,75 @@ fun DiscoverCardItem(
                                 showMenu = false
                                 onAddToWant()
                             },
-                            leadingIcon = if (isInWant) {
-                                { Icon(Icons.Default.Check, contentDescription = null) }
-                            } else null
+                            leadingIcon = {
+                                AnimatedContent(targetState = isInWant, label = "wantCheck") { want ->
+                                    if (want) {
+                                        Icon(Icons.Default.Bookmark, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                    } else {
+                                        Icon(Icons.Default.Add, contentDescription = null)
+                                    }
+                                }
+                            }
                         )
                     }
                 }
 
-                // Бейдж типа: Фильм / Сериал
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f),
+                // Бейджи типа (Фильм/Сериал) и «Скоро» для анонсов
+                Row(
                     modifier = Modifier
                         .padding(8.dp)
-                        .align(Alignment.TopStart)
+                        .align(Alignment.TopStart),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Text(
-                        text = if (candidate.type == "series") "Сериал" else "Фильм",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
-                    )
-                }
-
-                // Бейдж рейтинга
-                if (candidate.rating > 0f) {
                     Surface(
                         shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f)
+                    ) {
+                        Text(
+                            text = if (candidate.type == "series") "Сериал" else "Фильм",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                        )
+                    }
+
+                    if (isUpcomingRelease(candidate.year)) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = Color(0xFF7E57C2)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Schedule,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(11.dp)
+                                )
+                                Spacer(modifier = Modifier.width(3.dp))
+                                Text(
+                                    text = "Скоро",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                                    color = Color.White
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Бейдж рейтинга с динамической цветной подсветкой
+                if (candidate.rating > 0f) {
+                    val ratingColor = when {
+                        candidate.rating >= 7.5f -> Color(0xFF2E7D32) // Изумрудно-зеленый
+                        candidate.rating >= 6.0f -> Color(0xFFE65100) // Теплый оранжевый
+                        else -> Color(0xFFC62828) // Красный для оценки ниже 6.0
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = ratingColor,
                         modifier = Modifier
                             .padding(8.dp)
                             .align(Alignment.BottomStart)
@@ -212,14 +337,14 @@ fun DiscoverCardItem(
                             Icon(
                                 imageVector = Icons.Default.Star,
                                 contentDescription = null,
-                                tint = Color(0xFFFFB800),
+                                tint = Color(0xFFFFD700),
                                 modifier = Modifier.size(12.dp)
                             )
                             Spacer(modifier = Modifier.width(3.dp))
                             Text(
                                 text = String.format(java.util.Locale.US, "%.1f", candidate.rating),
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = Color.White
                             )
                         }
                     }
@@ -275,7 +400,7 @@ fun DiscoverSkeletonCardItem() {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(0.75f)
+                    .aspectRatio(0.67f)
                     .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
                     .shimmerLoading()
             )
