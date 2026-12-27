@@ -296,42 +296,57 @@ fun MainScreen(
         }
     }
 
-    val checkForUpdate = suspend {
+    suspend fun checkForUpdate(isManualCheck: Boolean = true) {
         if (!isOffline) {
-            isCheckingUpdate = true
+            if (isManualCheck) isCheckingUpdate = true
             try {
                 val result = withContext(Dispatchers.IO) {
-                    try {
-                        val url = URL("https://raw.githubusercontent.com/ALEKS-ALEXAN/KadZaKadrom/main/version.json")
-                        val connection = (url.openConnection() as HttpURLConnection).apply {
-                            connectTimeout = 4000
-                            readTimeout = 4000
+                    val urls = listOf(
+                        "https://raw.githubusercontent.com/Dima2024Alekseev/kad-za-kadrom-releases/main/version.json",
+                        "https://raw.githubusercontent.com/ALEKS-ALEXAN/KadZaKadrom/main/version.json"
+                    )
+                    var foundResult: Triple<String, String, Boolean>? = null
+                    for (urlStr in urls) {
+                        try {
+                            val url = URL(urlStr)
+                            val connection = (url.openConnection() as HttpURLConnection).apply {
+                                connectTimeout = 4000
+                                readTimeout = 4000
+                            }
+                            if (connection.responseCode == 200) {
+                                val text = connection.inputStream.bufferedReader().use { it.readText() }
+                                val json = JSONObject(text)
+                                val serverCode = json.optInt("versionCode", 0)
+                                val apkUrl = json.optString("apkUrl", "")
+                                val versionName = json.optString("versionName", "")
+                                val currentCode = context.packageManager.getPackageInfo(context.packageName, 0).versionCode
+                                val currentName = BuildConfig.VERSION_NAME
+
+                                if ((serverCode > currentCode || (versionName.isNotBlank() && versionName != currentName && serverCode >= currentCode)) && apkUrl.isNotBlank()) {
+                                    foundResult = Triple(apkUrl, versionName, true)
+                                    break
+                                }
+                            }
+                        } catch (e: Exception) {
+                            Log.e("KAD_DEBUG", "Error checking update from $urlStr", e)
                         }
-                        if (connection.responseCode == 200) {
-                            val text = connection.inputStream.bufferedReader().use { it.readText() }
-                            val json = JSONObject(text)
-                            val serverCode = json.optInt("versionCode", 0)
-                            val apkUrl = json.optString("apkUrl", "")
-                            val versionName = json.optString("versionName", "")
-                            val currentCode = context.packageManager.getPackageInfo(context.packageName, 0).versionCode
-                            if (serverCode > currentCode && apkUrl.isNotBlank()) {
-                                Triple(apkUrl, versionName, true)
-                            } else null
-                        } else null
-                    } catch (e: Exception) {
-                        null
                     }
+                    foundResult
                 }
                 if (result != null) {
                     availableUpdateUrl = result.first
                     availableUpdateVersion = result.second
-                } else {
+                } else if (isManualCheck) {
                     showLatestVersionDialog = true
                 }
             } finally {
                 isCheckingUpdate = false
             }
         }
+    }
+
+    LaunchedEffect(Unit) {
+        checkForUpdate(false)
     }
 
     ModalNavigationDrawer(
