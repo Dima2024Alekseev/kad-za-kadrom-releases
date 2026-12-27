@@ -1,5 +1,6 @@
 package com.example.kadzakadrom.ui.components
 
+import android.util.Log
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
@@ -26,11 +27,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.example.kadzakadrom.data.remote.MovieSearchRepository
 import com.example.kadzakadrom.data.remote.getSafePosterUrl
 import com.example.kadzakadrom.ui.dialogs.CinemetaCandidate
 import com.example.kadzakadrom.utils.isUpcomingRelease
@@ -105,12 +108,30 @@ fun AnimatedActionButton(
 @Composable
 fun DiscoverCardItem(
     candidate: CinemetaCandidate,
+    activeTypeFilter: String = "all",
     isInWatched: Boolean = false,
     isInWant: Boolean = false,
     onClick: () -> Unit,
     onAddToWatched: () -> Unit,
     onAddToWant: () -> Unit
 ) {
+    val context = LocalContext.current
+    val searchRepository = remember(context) { MovieSearchRepository(context) }
+    var ageRating by remember(candidate.id, candidate.ageRating) { mutableStateOf(candidate.ageRating) }
+
+    LaunchedEffect(candidate.id) {
+        if (ageRating.isBlank()) {
+            try {
+                val details = searchRepository.fetchMovieDetails(candidate.id, candidate.type)
+                if (details != null && details.ageRating.isNotBlank()) {
+                    ageRating = details.ageRating
+                }
+            } catch (e: Exception) {
+                Log.e("KAD_DEBUG", "Error fetching age rating for card ${candidate.id}", e)
+            }
+        }
+    }
+
     var showMenu by remember { mutableStateOf(false) }
     var isImageLoading by remember { mutableStateOf(true) }
     var isSkeletonVisible by remember { mutableStateOf(true) }
@@ -270,57 +291,64 @@ fun DiscoverCardItem(
                     }
                 }
 
-                // Бейджи типа (Фильм/Сериал) и «Скоро» для анонсов
-                Row(
-                    modifier = Modifier
-                        .padding(8.dp)
-                        .align(Alignment.TopStart),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f)
-                    ) {
-                        Text(
-                            text = if (candidate.type == "series") "Сериал" else "Фильм",
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
-                        )
-                    }
+                // Бейджи типа (Фильм/Сериал) — только на вкладке «Все» — и «Скоро» для анонсов
+                val showTypeBadge = activeTypeFilter == "all"
+                val showUpcomingBadge = isUpcomingRelease(candidate.year)
 
-                    if (isUpcomingRelease(candidate.year)) {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = Color(0xFF7E57C2)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                if (showTypeBadge || showUpcomingBadge) {
+                    Row(
+                        modifier = Modifier
+                            .padding(8.dp)
+                            .align(Alignment.TopStart),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        if (showTypeBadge) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.Schedule,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(11.dp)
-                                )
-                                Spacer(modifier = Modifier.width(3.dp))
                                 Text(
-                                    text = "Скоро",
+                                    text = if (candidate.type == "series") "Сериал" else "Фильм",
                                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
-                                    color = Color.White
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
                                 )
+                            }
+                        }
+
+                        if (showUpcomingBadge) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = Color(0xFF7E57C2)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Schedule,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(11.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(3.dp))
+                                    Text(
+                                        text = "Скоро",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                                        color = Color.White
+                                    )
+                                }
                             }
                         }
                     }
                 }
 
-                // Бейдж рейтинга с динамической цветной подсветкой
+                // Бейдж рейтинга внизу слева
                 if (candidate.rating > 0f) {
                     val ratingColor = when {
-                        candidate.rating >= 7.5f -> Color(0xFF2E7D32) // Изумрудно-зеленый
-                        candidate.rating >= 6.0f -> Color(0xFFE65100) // Теплый оранжевый
-                        else -> Color(0xFFC62828) // Красный для оценки ниже 6.0
+                        candidate.rating >= 7.5f -> Color(0xFF2E7D32)
+                        candidate.rating >= 6.0f -> Color(0xFFE65100)
+                        else -> Color(0xFFC62828)
                     }
 
                     Surface(
@@ -347,6 +375,30 @@ fun DiscoverCardItem(
                                 color = Color.White
                             )
                         }
+                    }
+                }
+
+                // Бейдж возрастного ценза внизу справа
+                if (ageRating.isNotBlank()) {
+                    val ageColor = when (ageRating) {
+                        "18+" -> Color(0xFFC62828)
+                        "16+" -> Color(0xFFE65100)
+                        "12+" -> Color(0xFFF57C00)
+                        else -> Color(0xFF2E7D32)
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = ageColor,
+                        modifier = Modifier
+                            .padding(8.dp)
+                            .align(Alignment.BottomEnd)
+                    ) {
+                        Text(
+                            text = ageRating,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                        )
                     }
                 }
             }

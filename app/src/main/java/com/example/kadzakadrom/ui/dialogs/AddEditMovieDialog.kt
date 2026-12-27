@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.kadzakadrom.data.local.MovieEntity
+import com.example.kadzakadrom.data.remote.ActorItem
 import com.example.kadzakadrom.data.remote.MovieSearchRepository
 import com.example.kadzakadrom.data.remote.getSafePosterUrl
 import com.example.kadzakadrom.ui.components.shimmerLoading
@@ -42,7 +43,10 @@ data class CinemetaCandidate(
     val rating: Float,
     val description: String = "",
     val country: String = "",
-    val seasonsInfo: String = ""
+    val seasonsInfo: String = "",
+    val durationInfo: String = "",
+    val castList: List<ActorItem> = emptyList(),
+    val ageRating: String = ""
 )
 
 @OptIn(ExperimentalMaterial3Api::class)

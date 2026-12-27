@@ -30,13 +30,15 @@ interface TmdbApi {
     @GET("movie/{id}")
     suspend fun getMovieDetails(
         @Path("id") id: Int,
-        @Query("language") language: String = "ru-RU"
+        @Query("language") language: String = "ru-RU",
+        @Query("append_to_response") appendToResponse: String = "credits,release_dates,content_ratings"
     ): TmdbDetailsDto
 
     @GET("tv/{id}")
     suspend fun getTvDetails(
         @Path("id") id: Int,
-        @Query("language") language: String = "ru-RU"
+        @Query("language") language: String = "ru-RU",
+        @Query("append_to_response") appendToResponse: String = "credits,release_dates,content_ratings"
     ): TmdbDetailsDto
 
     @GET("movie/popular")

@@ -5,6 +5,9 @@ import android.content.Intent
 import android.util.Log
 import android.speech.RecognizerIntent
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import com.example.kadzakadrom.BuildConfig
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -12,7 +15,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -100,10 +105,6 @@ fun MainScreen(
 
     val gridState = rememberLazyGridState()
 
-    LaunchedEffect(activeStatus, activeType) {
-        gridState.scrollToItem(0)
-    }
-
     var selectedSort by remember { mutableStateOf(SortOption.DEFAULT) }
 
     var isSelectionMode by remember { mutableStateOf(false) }
@@ -177,9 +178,16 @@ fun MainScreen(
         }
     }
 
-    // При смене фильтров, сортировки, статуса, поиска или подгрузке свежих рекомендаций всегда отматываем скролл строго на 0
-    LaunchedEffect(activeStatus, activeType, selectedSort, searchQuery, discoverMovies) {
+    // При смене фильтров, типа, сортировки, статуса или текста поиска отматываем скролл строго наверх (0)
+    LaunchedEffect(activeStatus, activeType, selectedSort, searchQuery) {
         gridState.scrollToItem(0)
+    }
+
+    // Гарантированный сброс скролла на 0 при завершении загрузки новой категории
+    LaunchedEffect(isDiscoverLoading) {
+        if (!isDiscoverLoading) {
+            gridState.scrollToItem(0)
+        }
     }
 
     val shouldLoadMore = remember(gridState) {
@@ -533,7 +541,7 @@ fun MainScreen(
                             .padding(top = 12.dp)
                     ) {
                         Text(
-                            text = "Версия 4.4",
+                            text = "Версия ${BuildConfig.VERSION_NAME}",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
@@ -595,6 +603,12 @@ fun MainScreen(
                     .padding(paddingValues)
                     .nestedScroll(pullToRefreshState.nestedScrollConnection)
             ) {
+                val searchPlaceholderText = when (activeType) {
+                    "movie" -> "Поиск фильмов..."
+                    "series" -> "Поиск сериалов..."
+                    else -> "Поиск фильмов и сериалов..."
+                }
+
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -603,7 +617,18 @@ fun MainScreen(
                     OutlinedTextField(
                         value = searchQuery,
                         onValueChange = { viewModel.setSearchQuery(it) },
-                        placeholder = { Text("Поиск фильмов...", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        placeholder = {
+                            AnimatedContent(
+                                targetState = searchPlaceholderText,
+                                transitionSpec = {
+                                    (fadeIn(animationSpec = tween(200)) + slideInVertically { height -> height / 2 })
+                                        .togetherWith(fadeOut(animationSpec = tween(150)) + slideOutVertically { height -> -height / 2 })
+                                },
+                                label = "searchPlaceholderTransition"
+                            ) { placeholder ->
+                                Text(placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        },
                         leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
                         trailingIcon = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -656,6 +681,7 @@ fun MainScreen(
                         if (isDiscoverLoading && filteredDiscoverMovies.isEmpty()) {
                             LazyVerticalGrid(
                                 columns = GridCells.Fixed(2),
+                                state = gridState,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
                                 contentPadding = PaddingValues(bottom = 80.dp),
@@ -685,58 +711,65 @@ fun MainScreen(
                                 contentPadding = PaddingValues(bottom = 80.dp),
                                 modifier = Modifier.fillMaxSize()
                             ) {
-                                items(filteredDiscoverMovies, key = { "${it.type}_${it.id}" }) { candidate ->
+                                itemsIndexed(filteredDiscoverMovies, key = { _, candidate -> "${candidate.type}_${candidate.id}" }) { index, candidate ->
                                     val isInWatched = watchedMovies.any { it.title.equals(candidate.title, ignoreCase = true) }
                                     val isInWant = wantMovies.any { it.title.equals(candidate.title, ignoreCase = true) }
 
-                                    DiscoverCardItem(
-                                        candidate = candidate,
-                                        isInWatched = isInWatched,
-                                        isInWant = isInWant,
-                                        onClick = {
-                                            scope.launch {
-                                                var entity = MovieEntity(
-                                                    id = candidate.id,
-                                                    title = candidate.title,
-                                                    type = candidate.type,
-                                                    status = if (isInWatched) "watched" else if (isInWant) "want" else "want",
-                                                    rating = candidate.rating,
-                                                    comment = candidate.description,
-                                                    image = candidate.poster,
-                                                    year = candidate.year,
-                                                    genre = candidate.genre,
-                                                    dateAdded = "",
-                                                    isTrash = false,
-                                                    country = candidate.country,
-                                                    seasonsInfo = candidate.seasonsInfo
-                                                )
+                                    StaggeredCardEntrance(index = index) {
+                                        DiscoverCardItem(
+                                            candidate = candidate,
+                                            activeTypeFilter = activeType,
+                                            isInWatched = isInWatched,
+                                            isInWant = isInWant,
+                                            onClick = {
+                                                scope.launch {
+                                                    var entity = MovieEntity(
+                                                        id = candidate.id,
+                                                        title = candidate.title,
+                                                        type = candidate.type,
+                                                        status = if (isInWatched) "watched" else if (isInWant) "want" else "want",
+                                                        rating = candidate.rating,
+                                                        comment = candidate.description,
+                                                        image = candidate.poster,
+                                                        year = candidate.year,
+                                                        genre = candidate.genre,
+                                                        dateAdded = "",
+                                                        isTrash = false,
+                                                        country = candidate.country,
+                                                        seasonsInfo = candidate.seasonsInfo,
+                                                        durationInfo = candidate.durationInfo,
+                                                        ageRating = candidate.ageRating
+                                                    )
 
-                                                if (entity.country.isBlank() || (entity.type == "series" && entity.seasonsInfo.isBlank())) {
-                                                    try {
-                                                        val details = viewModel.fetchCandidateDetails(entity.id, entity.type)
-                                                        if (details != null) {
-                                                            entity = entity.copy(
-                                                                country = details.country.ifBlank { entity.country },
-                                                                seasonsInfo = details.seasonsInfo.ifBlank { entity.seasonsInfo },
-                                                                comment = details.description.ifBlank { entity.comment }
-                                                            )
+                                                    if (entity.country.isBlank() || entity.durationInfo.isBlank() || entity.ageRating.isBlank() || (entity.type == "series" && entity.seasonsInfo.isBlank())) {
+                                                        try {
+                                                            val details = viewModel.fetchCandidateDetails(entity.id, entity.type)
+                                                            if (details != null) {
+                                                                entity = entity.copy(
+                                                                    country = details.country.ifBlank { entity.country },
+                                                                    seasonsInfo = details.seasonsInfo.ifBlank { entity.seasonsInfo },
+                                                                    durationInfo = details.durationInfo.ifBlank { entity.durationInfo },
+                                                                    ageRating = details.ageRating.ifBlank { entity.ageRating },
+                                                                    comment = details.description.ifBlank { entity.comment }
+                                                                )
+                                                            }
+                                                        } catch (e: Exception) {
+                                                            Log.e("KAD_DEBUG", "Error pre-fetching candidate details", e)
                                                         }
-                                                    } catch (e: Exception) {
-                                                        Log.e("KAD_DEBUG", "Error pre-fetching candidate details", e)
                                                     }
+                                                    selectedMovieForDetails = entity
                                                 }
-                                                selectedMovieForDetails = entity
+                                            },
+                                            onAddToWatched = {
+                                                viewModel.addCandidateToCollection(candidate, "watched")
+                                                android.widget.Toast.makeText(context, "Добавлено в «Просмотрено»: ${candidate.title}", android.widget.Toast.LENGTH_SHORT).show()
+                                            },
+                                            onAddToWant = {
+                                                viewModel.addCandidateToCollection(candidate, "want")
+                                                android.widget.Toast.makeText(context, "Добавлено в «Буду смотреть»: ${candidate.title}", android.widget.Toast.LENGTH_SHORT).show()
                                             }
-                                        },
-                                        onAddToWatched = {
-                                            viewModel.addCandidateToCollection(candidate, "watched")
-                                            android.widget.Toast.makeText(context, "Добавлено в «Просмотрено»: ${candidate.title}", android.widget.Toast.LENGTH_SHORT).show()
-                                        },
-                                        onAddToWant = {
-                                            viewModel.addCandidateToCollection(candidate, "want")
-                                            android.widget.Toast.makeText(context, "Добавлено в «Буду смотреть»: ${candidate.title}", android.widget.Toast.LENGTH_SHORT).show()
-                                        }
-                                    )
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -763,62 +796,65 @@ fun MainScreen(
                             contentPadding = PaddingValues(bottom = 80.dp),
                             modifier = Modifier.fillMaxSize()
                         ) {
-                            items(movies, key = { it.id }) { movie ->
-                                MovieCardItem(
-                                    movie = movie,
-                                    isSelected = selectedMovieIds.contains(movie.id),
-                                    isSelectionMode = isSelectionMode,
-                                    onMovieClick = {
-                                        if (isSelectionMode) {
-                                            selectedMovieIds = if (selectedMovieIds.contains(movie.id)) {
-                                                selectedMovieIds - movie.id
-                                            } else {
-                                                selectedMovieIds + movie.id
-                                            }
-                                            if (selectedMovieIds.isEmpty()) isSelectionMode = false
-                                        } else {
-                                            scope.launch {
-                                                var fullMovie = movie
-                                                if (fullMovie.country.isBlank() || (fullMovie.type == "series" && fullMovie.seasonsInfo.isBlank())) {
-                                                    try {
-                                                        val details = viewModel.fetchCandidateDetails(fullMovie.id, fullMovie.type)
-                                                        if (details != null) {
-                                                            fullMovie = fullMovie.copy(
-                                                                country = details.country.ifBlank { fullMovie.country },
-                                                                seasonsInfo = details.seasonsInfo.ifBlank { fullMovie.seasonsInfo },
-                                                                comment = details.description.ifBlank { fullMovie.comment }
-                                                            )
-                                                            viewModel.addOrUpdateMovie(fullMovie)
-                                                        }
-                                                    } catch (e: Exception) {
-                                                        Log.e("KAD_DEBUG", "Error pre-fetching details for movie ${fullMovie.id}", e)
-                                                    }
+                            itemsIndexed(movies, key = { _, movie -> movie.id }) { index, movie ->
+                                StaggeredCardEntrance(index = index) {
+                                    MovieCardItem(
+                                        movie = movie,
+                                        activeTypeFilter = activeType,
+                                        isSelected = selectedMovieIds.contains(movie.id),
+                                        isSelectionMode = isSelectionMode,
+                                        onMovieClick = {
+                                            if (isSelectionMode) {
+                                                selectedMovieIds = if (selectedMovieIds.contains(movie.id)) {
+                                                    selectedMovieIds - movie.id
+                                                } else {
+                                                    selectedMovieIds + movie.id
                                                 }
-                                                selectedMovieForDetails = fullMovie
+                                                if (selectedMovieIds.isEmpty()) isSelectionMode = false
+                                            } else {
+                                                scope.launch {
+                                                    var fullMovie = movie
+                                                    if (fullMovie.country.isBlank() || (fullMovie.type == "series" && fullMovie.seasonsInfo.isBlank())) {
+                                                        try {
+                                                            val details = viewModel.fetchCandidateDetails(fullMovie.id, fullMovie.type)
+                                                            if (details != null) {
+                                                                fullMovie = fullMovie.copy(
+                                                                    country = details.country.ifBlank { fullMovie.country },
+                                                                    seasonsInfo = details.seasonsInfo.ifBlank { fullMovie.seasonsInfo },
+                                                                    comment = details.description.ifBlank { fullMovie.comment }
+                                                                )
+                                                                viewModel.addOrUpdateMovie(fullMovie)
+                                                            }
+                                                        } catch (e: Exception) {
+                                                            Log.e("KAD_DEBUG", "Error pre-fetching details for movie ${fullMovie.id}", e)
+                                                        }
+                                                    }
+                                                    selectedMovieForDetails = fullMovie
+                                                }
                                             }
-                                        }
-                                    },
-                                    onMovieLongClick = {
-                                        if (!isSelectionMode) {
-                                            isSelectionMode = true
-                                            selectedMovieIds = setOf(movie.id)
-                                        }
-                                    },
-                                    onToggleStatus = {
-                                        val targetStatus = if (movie.status == "watched") "want" else "watched"
-                                        viewModel.addOrUpdateMovie(
-                                            movie.copy(
-                                                status = targetStatus,
-                                                dateAdded = System.currentTimeMillis().toString()
+                                        },
+                                        onMovieLongClick = {
+                                            if (!isSelectionMode) {
+                                                isSelectionMode = true
+                                                selectedMovieIds = setOf(movie.id)
+                                            }
+                                        },
+                                        onToggleStatus = {
+                                            val targetStatus = if (movie.status == "watched") "want" else "watched"
+                                            viewModel.addOrUpdateMovie(
+                                                movie.copy(
+                                                    status = targetStatus,
+                                                    dateAdded = System.currentTimeMillis().toString()
+                                                )
                                             )
-                                        )
-                                        val msg = if (targetStatus == "watched") "Перемещено в «Просмотрено»: ${movie.title}" else "Перемещено в «Буду смотреть»: ${movie.title}"
-                                        android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
-                                    },
-                                    onMoveToTrash = { viewModel.moveToTrash(movie.id) },
-                                    onRestore = { viewModel.restoreFromTrash(movie.id) },
-                                    onPermanentDelete = { viewModel.permanentDeleteMovie(movie.id) }
-                                )
+                                            val msg = if (targetStatus == "watched") "Перемещено в «Просмотрено»: ${movie.title}" else "Перемещено в «Буду смотреть»: ${movie.title}"
+                                            android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
+                                        },
+                                        onMoveToTrash = { viewModel.moveToTrash(movie.id) },
+                                        onRestore = { viewModel.restoreFromTrash(movie.id) },
+                                        onPermanentDelete = { viewModel.permanentDeleteMovie(movie.id) }
+                                    )
+                                }
                             }
                         }
                     }
@@ -1196,8 +1232,50 @@ fun MainScreen(
 
     if (showAboutDialog) {
         AboutDialog(
-            versionName = "4.4",
+            versionName = BuildConfig.VERSION_NAME,
             onDismiss = { showAboutDialog = false }
         )
+    }
+}
+
+@Composable
+private fun StaggeredCardEntrance(
+    index: Int,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val delayMs = (index % 10) * 35
+
+    var isVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        isVisible = true
+    }
+
+    val offsetY by animateFloatAsState(
+        targetValue = if (isVisible) 0f else 36f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioLowBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "staggerCardOffsetY_$index"
+    )
+
+    val alpha by animateFloatAsState(
+        targetValue = if (isVisible) 1f else 0f,
+        animationSpec = tween(
+            durationMillis = 260,
+            delayMillis = delayMs,
+            easing = LinearOutSlowInEasing
+        ),
+        label = "staggerCardAlpha_$index"
+    )
+
+    Box(
+        modifier = modifier.graphicsLayer {
+            translationY = offsetY
+            this.alpha = alpha
+        }
+    ) {
+        content()
     }
 }

@@ -92,19 +92,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } else {
                 targetStatus
             }
+            val cachedDetails = searchRepository.getCachedDetails(candidate.id)
             val entity = MovieEntity(
                 id = candidate.id.ifBlank { UUID.randomUUID().toString() },
                 title = candidate.title,
                 type = candidate.type,
                 status = safeStatus,
                 rating = candidate.rating,
-                comment = candidate.description,
+                comment = candidate.description.ifBlank { cachedDetails?.description.orEmpty() },
                 image = candidate.poster,
                 year = candidate.year,
                 genre = candidate.genre,
                 dateAdded = System.currentTimeMillis().toString(),
                 isTrash = false,
-                country = candidate.country
+                country = candidate.country.ifBlank { cachedDetails?.country.orEmpty() },
+                seasonsInfo = candidate.seasonsInfo.ifBlank { cachedDetails?.seasonsInfo.orEmpty() },
+                durationInfo = candidate.durationInfo.ifBlank { cachedDetails?.durationInfo.orEmpty() },
+                ageRating = candidate.ageRating.ifBlank { cachedDetails?.ageRating.orEmpty() }
             )
             repository.saveMovie(entity)
         }

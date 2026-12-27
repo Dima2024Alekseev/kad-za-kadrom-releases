@@ -8,6 +8,9 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -16,13 +19,21 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tv
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import com.example.kadzakadrom.data.remote.ActorItem
 import com.example.kadzakadrom.utils.isUpcomingRelease
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -69,6 +80,9 @@ fun MovieDetailsDialog(
     val searchRepository = remember(context) { MovieSearchRepository(context) }
     var liveCountry by remember(movie.id, movie.country) { mutableStateOf(movie.country) }
     var liveSeasonsInfo by remember(movie.id, movie.seasonsInfo) { mutableStateOf(movie.seasonsInfo) }
+    var liveDurationInfo by remember(movie.id, movie.durationInfo) { mutableStateOf(movie.durationInfo) }
+    var liveCastList by remember(movie.id) { mutableStateOf<List<ActorItem>>(emptyList()) }
+    var liveAgeRating by remember(movie.id) { mutableStateOf("") }
 
     var isDialogVisible by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
@@ -100,16 +114,17 @@ fun MovieDetailsDialog(
     )
 
     LaunchedEffect(movie.id) {
-        if (liveCountry.isBlank() || (movie.type == "series" && liveSeasonsInfo.isBlank())) {
-            try {
-                val details = searchRepository.fetchMovieDetails(movie.id, movie.type)
-                if (details != null) {
-                    if (details.country.isNotBlank()) liveCountry = details.country
-                    if (details.seasonsInfo.isNotBlank()) liveSeasonsInfo = details.seasonsInfo
-                }
-            } catch (e: Exception) {
-                Log.e("KAD_DEBUG", "Error fetching country or seasons details", e)
+        try {
+            val details = searchRepository.fetchMovieDetails(movie.id, movie.type)
+            if (details != null) {
+                if (details.country.isNotBlank()) liveCountry = details.country
+                if (details.seasonsInfo.isNotBlank()) liveSeasonsInfo = details.seasonsInfo
+                if (details.durationInfo.isNotBlank()) liveDurationInfo = details.durationInfo
+                if (details.castList.isNotEmpty()) liveCastList = details.castList
+                if (details.ageRating.isNotBlank()) liveAgeRating = details.ageRating
             }
+        } catch (e: Exception) {
+            Log.e("KAD_DEBUG", "Error fetching country, seasons, duration, cast or age rating details", e)
         }
     }
 
@@ -338,6 +353,26 @@ fun MovieDetailsDialog(
                                     }
                                 }
                             }
+
+                            if (liveAgeRating.isNotBlank()) {
+                                val ageColor = when (liveAgeRating) {
+                                    "18+" -> Color(0xFFC62828)
+                                    "16+" -> Color(0xFFE65100)
+                                    "12+" -> Color(0xFFF57C00)
+                                    else -> Color(0xFF2E7D32)
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = ageColor
+                                ) {
+                                    Text(
+                                        text = liveAgeRating,
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = Color.White,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
                         }
 
                         if (movie.genre.isNotBlank()) {
@@ -386,18 +421,76 @@ fun MovieDetailsDialog(
                             }
                         }
 
+                        if (liveDurationInfo.isNotBlank()) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Schedule,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = if (movie.type == "series") "Длительность серии: $liveDurationInfo" else "Продолжительность: $liveDurationInfo",
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+
                         if (movie.comment.isNotBlank()) {
                             Divider(color = MaterialTheme.colorScheme.outlineVariant)
-                            Text(
-                                text = "Описание / Комментарий:",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Text(
-                                text = movie.comment,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.Notes,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = "Описание:",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            ExpandableDescriptionText(text = movie.comment)
+                        }
+
+                        if (liveCastList.isNotEmpty()) {
+                            Divider(color = MaterialTheme.colorScheme.outlineVariant)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Groups,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = "В главных ролях:",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                contentPadding = PaddingValues(vertical = 4.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(138.dp)
+                            ) {
+                                items(liveCastList, key = { "${it.name}_${it.character}" }) { actor ->
+                                    ActorCardItem(actor = actor)
+                                }
+                            }
                         }
 
                         Divider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -509,6 +602,116 @@ fun MovieDetailsDialog(
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ActorCardItem(actor: ActorItem) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .width(84.dp)
+            .height(130.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(68.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+            contentAlignment = Alignment.Center
+        ) {
+            if (actor.profilePath.isNotBlank()) {
+                AsyncImage(
+                    model = actor.profilePath,
+                    contentDescription = actor.name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(CircleShape)
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Default.Person,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                    modifier = Modifier.size(36.dp)
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = actor.name,
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 11.sp, lineHeight = 13.sp),
+            color = MaterialTheme.colorScheme.onSurface,
+            minLines = 2,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center
+        )
+        Text(
+            text = actor.character,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            minLines = 1,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center
+        )
+    }
+}
+
+@Composable
+private fun ExpandableDescriptionText(
+    text: String,
+    modifier: Modifier = Modifier,
+    collapsedMaxLines: Int = 3
+) {
+    var isExpanded by remember { mutableStateOf(false) }
+    var isClickable by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = modifier.animateContentSize(
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioLowBouncy,
+                stiffness = Spring.StiffnessMediumLow
+            )
+        )
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 20.sp),
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = if (isExpanded) Int.MAX_VALUE else collapsedMaxLines,
+            overflow = TextOverflow.Ellipsis,
+            onTextLayout = { textLayoutResult ->
+                if (!isExpanded && textLayoutResult.hasVisualOverflow) {
+                    isClickable = true
+                }
+            }
+        )
+
+        if (isClickable) {
+            TextButton(
+                onClick = { isExpanded = !isExpanded },
+                contentPadding = PaddingValues(horizontal = 0.dp, vertical = 2.dp),
+                modifier = Modifier.align(Alignment.End)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = if (isExpanded) "Свернуть" else "Читать далее",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(modifier = Modifier.width(2.dp))
+                    Icon(
+                        imageVector = if (isExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp)
+                    )
                 }
             }
         }

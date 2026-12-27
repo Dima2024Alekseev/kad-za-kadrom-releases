@@ -6,6 +6,9 @@ import com.example.kadzakadrom.BuildConfig
 import com.example.kadzakadrom.ui.dialogs.CinemetaCandidate
 import com.example.kadzakadrom.utils.CountryUtils
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import okhttp3.Cache
 import okhttp3.Interceptor
@@ -277,11 +280,117 @@ class MovieSearchRepository(context: Context) {
             primary + secondary
         }
 
-        Log.d("KAD_DEBUG", "TMDB search final candidates count: ${result.size}")
-        result.take(24)
+        val topResults = result.take(24)
+        val enrichedResults = coroutineScope {
+            topResults.map { candidate ->
+                async {
+                    try {
+                        val details = fetchMovieDetails(candidate.id, candidate.type)
+                        if (details != null && details.ageRating.isNotBlank()) {
+                            candidate.copy(
+                                ageRating = details.ageRating,
+                                durationInfo = details.durationInfo.ifBlank { candidate.durationInfo },
+                                country = details.country.ifBlank { candidate.country }
+                            )
+                        } else candidate
+                    } catch (e: Exception) {
+                        candidate
+                    }
+                }
+            }.awaitAll()
+        }
+
+        Log.d("KAD_DEBUG", "TMDB search final candidates count: ${enrichedResults.size}")
+        enrichedResults
+    }
+
+    private fun formatMovieRuntime(minutes: Int?): String {
+        if (minutes == null || minutes <= 0) return ""
+        val hours = minutes / 60
+        val mins = minutes % 60
+        return when {
+            hours > 0 && mins > 0 -> "$hours ч $mins мин"
+            hours > 0 -> "$hours ч"
+            else -> "$mins мин"
+        }
+    }
+
+    private fun formatSeriesEpisodeRuntime(episodeRunTime: List<Int>?, runtime: Int?): String {
+        val times = episodeRunTime?.filter { it > 0 } ?: emptyList()
+        if (times.isNotEmpty()) {
+            val minTime = times.minOrNull() ?: 0
+            val maxTime = times.maxOrNull() ?: 0
+            return if (minTime == maxTime) {
+                "$minTime мин"
+            } else {
+                "$minTime–$maxTime мин"
+            }
+        }
+        if (runtime != null && runtime > 0) {
+            return "$runtime мин"
+        }
+        return ""
+    }
+
+    private fun extractAgeRating(details: TmdbDetailsDto, isTvSeries: Boolean): String {
+        if (isTvSeries) {
+            val ratings = details.contentRatings?.results ?: emptyList()
+            val ruRating = ratings.firstOrNull { it.iso.equals("RU", ignoreCase = true) }?.rating?.trim().orEmpty()
+            if (ruRating.isNotBlank()) return formatAgeCert(ruRating)
+
+            val usRating = ratings.firstOrNull { it.iso.equals("US", ignoreCase = true) }?.rating?.trim().orEmpty()
+            if (usRating.isNotBlank()) return mapUsRatingToRu(usRating)
+
+            val anyRating = ratings.firstOrNull { !it.rating.isNullOrBlank() }?.rating?.trim().orEmpty()
+            if (anyRating.isNotBlank()) return formatAgeCert(anyRating)
+        } else {
+            val countries = details.releaseDates?.results ?: emptyList()
+            val ruDates = countries.firstOrNull { it.iso.equals("RU", ignoreCase = true) }?.releaseDates ?: emptyList()
+            val ruCert = ruDates.mapNotNull { it.certification?.trim() }.firstOrNull { it.isNotBlank() }.orEmpty()
+            if (ruCert.isNotBlank()) return formatAgeCert(ruCert)
+
+            val usDates = countries.firstOrNull { it.iso.equals("US", ignoreCase = true) }?.releaseDates ?: emptyList()
+            val usCert = usDates.mapNotNull { it.certification?.trim() }.firstOrNull { it.isNotBlank() }.orEmpty()
+            if (usCert.isNotBlank()) return mapUsRatingToRu(usCert)
+
+            val anyCert = countries.flatMap { it.releaseDates ?: emptyList() }
+                .mapNotNull { it.certification?.trim() }
+                .firstOrNull { it.isNotBlank() }.orEmpty()
+            if (anyCert.isNotBlank()) return formatAgeCert(anyCert)
+        }
+        return ""
+    }
+
+    private fun formatAgeCert(raw: String): String {
+        val cleaned = raw.trim()
+        return when {
+            cleaned.endsWith("+") -> cleaned
+            cleaned.matches(Regex("""\d+""")) -> "$cleaned+"
+            else -> mapUsRatingToRu(cleaned)
+        }
+    }
+
+    private fun mapUsRatingToRu(usCert: String): String {
+        return when (usCert.uppercase()) {
+            "R", "NC-17", "TV-MA", "18" -> "18+"
+            "PG-13", "TV-14", "16" -> "16+"
+            "PG", "TV-PG", "12" -> "12+"
+            "G", "TV-G", "TV-Y", "TV-Y7", "6", "0" -> "6+"
+            else -> usCert
+        }
+    }
+
+    private val detailsCache = java.util.concurrent.ConcurrentHashMap<String, CinemetaCandidate>()
+
+    fun getCachedDetails(filmId: String): CinemetaCandidate? {
+        return detailsCache[filmId]
     }
 
     suspend fun fetchMovieDetails(filmId: String, type: String = "movie"): CinemetaCandidate? = withContext(Dispatchers.IO) {
+        val cached = detailsCache[filmId]
+        if (cached != null && cached.durationInfo.isNotBlank() && cached.country.isNotBlank()) {
+            return@withContext cached
+        }
         val id = filmId.toIntOrNull() ?: return@withContext null
         Log.d("KAD_DEBUG", "TMDB fetchMovieDetails id='$id', type='$type'")
         try {
@@ -324,7 +433,26 @@ class MovieSearchRepository(context: Context) {
                 ?: emptyList()
             val countryFormatted = CountryUtils.formatCountriesWithFlags(originCodes)
 
-            CinemetaCandidate(
+            val durationFormatted = if (isTvSeries) {
+                formatSeriesEpisodeRuntime(details.episodeRunTime, details.runtime)
+            } else {
+                formatMovieRuntime(details.runtime)
+            }
+
+            val castList = details.credits?.cast
+                ?.filter { !it.name.isNullOrBlank() || !it.originalName.isNullOrBlank() }
+                ?.take(15)
+                ?.map { castDto ->
+                    ActorItem(
+                        name = castDto.displayName,
+                        character = castDto.character.orEmpty(),
+                        profilePath = buildPosterUrl(castDto.profilePath)
+                    )
+                } ?: emptyList()
+
+            val ageRatingFormatted = extractAgeRating(details, isTvSeries)
+
+            val candidate = CinemetaCandidate(
                 id = filmId,
                 title = title,
                 type = if (isTvSeries) "series" else "movie",
@@ -334,8 +462,13 @@ class MovieSearchRepository(context: Context) {
                 rating = rating,
                 description = description,
                 country = countryFormatted,
-                seasonsInfo = seasonsFormatted
+                seasonsInfo = seasonsFormatted,
+                durationInfo = durationFormatted,
+                castList = castList,
+                ageRating = ageRatingFormatted
             )
+            detailsCache[filmId] = candidate
+            candidate
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
             Log.e("KAD_DEBUG", "TMDB fetchMovieDetails error", e)
@@ -432,8 +565,27 @@ class MovieSearchRepository(context: Context) {
                 list.addAll(seriesList)
             }
 
-            Log.d("KAD_DEBUG", "fetchPopularDiscoverPage result count=${list.size}")
-            list
+            val enrichedList = coroutineScope {
+                list.map { candidate ->
+                    async {
+                        try {
+                            val details = fetchMovieDetails(candidate.id, candidate.type)
+                            if (details != null && details.ageRating.isNotBlank()) {
+                                candidate.copy(
+                                    ageRating = details.ageRating,
+                                    durationInfo = details.durationInfo.ifBlank { candidate.durationInfo },
+                                    country = details.country.ifBlank { candidate.country }
+                                )
+                            } else candidate
+                        } catch (e: Exception) {
+                            candidate
+                        }
+                    }
+                }.awaitAll()
+            }
+
+            Log.d("KAD_DEBUG", "fetchPopularDiscoverPage result count=${enrichedList.size}")
+            enrichedList
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
             Log.e("KAD_DEBUG", "fetchPopularDiscoverPage error", e)

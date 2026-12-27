@@ -57,10 +57,15 @@ data class TmdbDetailsDto(
     @SerializedName("overview") val overview: String? = null,
     @SerializedName("number_of_seasons") val numberOfSeasons: Int? = null,
     @SerializedName("number_of_episodes") val numberOfEpisodes: Int? = null,
+    @SerializedName("runtime") val runtime: Int? = null,
+    @SerializedName("episode_run_time") val episodeRunTime: List<Int>? = emptyList(),
     @SerializedName("seasons") val seasons: List<TmdbSeasonDto>? = emptyList(),
     @SerializedName("origin_country") val originCountry: List<String>? = emptyList(),
     @SerializedName("production_countries") val productionCountries: List<TmdbCountryDto>? = emptyList(),
-    @SerializedName("genres") val genres: List<TmdbGenreDto>? = emptyList()
+    @SerializedName("genres") val genres: List<TmdbGenreDto>? = emptyList(),
+    @SerializedName("credits") val credits: TmdbCreditsDto? = null,
+    @SerializedName("release_dates") val releaseDates: TmdbReleaseDatesResultDto? = null,
+    @SerializedName("content_ratings") val contentRatings: TmdbContentRatingsResultDto? = null
 ) {
     val voteAverage: Float
         get() = try {
@@ -105,3 +110,46 @@ data class TmdbSeasonDto(
             return if (dateStr.length >= 4) dateStr.take(4) else ""
         }
 }
+
+data class ActorItem(
+    val name: String,
+    val character: String = "",
+    val profilePath: String = ""
+)
+
+data class TmdbCreditsDto(
+    @SerializedName("cast") val cast: List<TmdbCastDto>? = emptyList()
+)
+
+data class TmdbCastDto(
+    @SerializedName("id") val id: Int = 0,
+    @SerializedName("name") val name: String? = null,
+    @SerializedName("original_name") val originalName: String? = null,
+    @SerializedName("character") val character: String? = null,
+    @SerializedName("profile_path") val profilePath: String? = null
+) {
+    val displayName: String
+        get() = name?.ifBlank { originalName.orEmpty() } ?: originalName.orEmpty()
+}
+
+data class TmdbReleaseDatesResultDto(
+    @SerializedName("results") val results: List<TmdbReleaseDateCountryDto>? = emptyList()
+)
+
+data class TmdbReleaseDateCountryDto(
+    @SerializedName("iso_3166_1") val iso: String? = null,
+    @SerializedName("release_dates") val releaseDates: List<TmdbReleaseDateItemDto>? = emptyList()
+)
+
+data class TmdbReleaseDateItemDto(
+    @SerializedName("certification") val certification: String? = null
+)
+
+data class TmdbContentRatingsResultDto(
+    @SerializedName("results") val results: List<TmdbContentRatingItemDto>? = emptyList()
+)
+
+data class TmdbContentRatingItemDto(
+    @SerializedName("iso_3166_1") val iso: String? = null,
+    @SerializedName("rating") val rating: String? = null
+)

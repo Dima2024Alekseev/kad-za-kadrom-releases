@@ -14,11 +14,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.kadzakadrom.BuildConfig
 import com.example.kadzakadrom.R
 
 @Composable
 fun AboutDialog(
-    versionName: String = "4.4",
+    versionName: String = BuildConfig.VERSION_NAME,
     onDismiss: () -> Unit
 ) {
     Dialog(
