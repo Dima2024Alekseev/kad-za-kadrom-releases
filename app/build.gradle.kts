@@ -21,8 +21,8 @@ android {
         applicationId = "com.example.kadzakadrom"
         minSdk = 24
         targetSdk = 34
-        versionCode = 41
-        versionName = "5.1"
+        versionCode = 42
+        versionName = "5.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -132,7 +132,7 @@ dependencies {
     implementation("com.google.firebase:firebase-messaging")
     implementation("androidx.biometric:biometric:1.1.0")
 
-    // Vosk Offline Speech Recognition
+
     implementation("com.alphacephei:vosk-android:0.3.47")
     implementation("net.java.dev.jna:jna:5.13.0@aar")
 
