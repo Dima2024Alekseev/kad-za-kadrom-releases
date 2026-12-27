@@ -21,8 +21,8 @@ android {
         applicationId = "com.example.kadzakadrom"
         minSdk = 24
         targetSdk = 34
-        versionCode = 39
-        versionName = "4.9"
+        versionCode = 40
+        versionName = "5.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

@@ -37,6 +37,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun loadDiscoverItems(type: String = activeType.value) {
         viewModelScope.launch {
             isDiscoverLoading.value = true
+            discoverMovies.value = emptyList()
             try {
                 // Выбираем случайные страницы TMDB (1..5) для разного порядка при каждом открытии
                 val page1 = (1..5).random()
