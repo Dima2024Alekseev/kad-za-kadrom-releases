@@ -625,7 +625,7 @@ private fun ActorCardItem(actor: ActorItem) {
         ) {
             if (actor.profilePath.isNotBlank()) {
                 AsyncImage(
-                    model = actor.profilePath,
+                    model = getSafePosterUrl(actor.profilePath),
                     contentDescription = actor.name,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier

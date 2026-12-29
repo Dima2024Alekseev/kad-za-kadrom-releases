@@ -9,6 +9,7 @@ import com.example.kadzakadrom.data.local.MovieRepository
 import com.example.kadzakadrom.data.remote.MovieSearchRepository
 import com.example.kadzakadrom.ui.dialogs.CinemetaCandidate
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -44,8 +45,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 var page2 = (1..5).random()
                 if (page2 == page1) page2 = if (page1 < 5) page1 + 1 else 1
 
-                val list1 = searchRepository.fetchPopularDiscoverPage(type, page1)
-                val list2 = searchRepository.fetchPopularDiscoverPage(type, page2)
+                val deferred1 = async { searchRepository.fetchPopularDiscoverPage(type, page1) }
+                val deferred2 = async { searchRepository.fetchPopularDiscoverPage(type, page2) }
+
+                val list1 = deferred1.await()
+                val list2 = deferred2.await()
 
                 val combined = (list1 + list2)
                     .distinctBy { "${it.type}_${it.id}" }

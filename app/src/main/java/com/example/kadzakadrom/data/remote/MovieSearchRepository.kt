@@ -446,7 +446,7 @@ class MovieSearchRepository(context: Context) {
                     ActorItem(
                         name = castDto.displayName,
                         character = castDto.character.orEmpty(),
-                        profilePath = buildPosterUrl(castDto.profilePath)
+                        profilePath = getSafePosterUrl(buildPosterUrl(castDto.profilePath))
                     )
                 } ?: emptyList()
 
@@ -565,27 +565,8 @@ class MovieSearchRepository(context: Context) {
                 list.addAll(seriesList)
             }
 
-            val enrichedList = coroutineScope {
-                list.map { candidate ->
-                    async {
-                        try {
-                            val details = fetchMovieDetails(candidate.id, candidate.type)
-                            if (details != null && details.ageRating.isNotBlank()) {
-                                candidate.copy(
-                                    ageRating = details.ageRating,
-                                    durationInfo = details.durationInfo.ifBlank { candidate.durationInfo },
-                                    country = details.country.ifBlank { candidate.country }
-                                )
-                            } else candidate
-                        } catch (e: Exception) {
-                            candidate
-                        }
-                    }
-                }.awaitAll()
-            }
-
-            Log.d("KAD_DEBUG", "fetchPopularDiscoverPage result count=${enrichedList.size}")
-            enrichedList
+            Log.d("KAD_DEBUG", "fetchPopularDiscoverPage result count=${list.size}")
+            list
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
             Log.e("KAD_DEBUG", "fetchPopularDiscoverPage error", e)
